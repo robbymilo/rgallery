@@ -87,6 +87,7 @@ func GetConf(cCtx cli.Context, Commit, Tag string) Conf {
 	c.PreGenerateThumb = flagContext("pregenerate-thumbs").Bool("pregenerate-thumbs")
 	c.Quality = flagContext("quality").Int("quality")
 	c.TranscodeResolution = flagContext("transcode-resolution").Int("transcode-resolution")
+	c.Transcode = videoConf(flagContext)
 	c.ResizeService = flagContext("resize_service").String("resize_service")
 	c.SessionLength = flagContext("session-length").Int("session-length")
 	c.TileServer = flagContext("tile-server").String("tile-server")
@@ -98,4 +99,14 @@ func GetConf(cCtx cli.Context, Commit, Tag string) Conf {
 	}
 
 	return c
+}
+
+func videoConf(flagContext func(string) *cli.Context) types.TranscodeConfig {
+	return types.TranscodeConfig{
+		Profile: flagContext("transcode-quality").String("transcode-quality"), Mode: flagContext("transcode-mode").String("transcode-mode"),
+		Encoder: flagContext("transcode-encoder").String("transcode-encoder"), Device: flagContext("transcode-device").String("transcode-device"),
+		CRF: flagContext("transcode-crf").Int("transcode-crf"), Preset: flagContext("transcode-preset").String("transcode-preset"),
+		MaxRate: flagContext("transcode-maxrate").Int("transcode-maxrate"), AudioBitrate: flagContext("transcode-audio-bitrate").Int("transcode-audio-bitrate"),
+		Workers: flagContext("transcode-workers").Int("transcode-workers"), CacheMB: flagContext("transcode-cache-mb").Int("transcode-cache-mb"),
+	}
 }
