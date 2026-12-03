@@ -538,7 +538,7 @@ func mediaModified(media Media, file os.FileInfo, c Conf) bool {
 		return false
 	}
 
-	return media.Modified.UTC().Format("2006-01-02T15:04:05") != file.ModTime().UTC().Format("2006-01-02T15:04:05")
+	return !media.Modified.Equal(file.ModTime())
 }
 
 func isImage(path string) bool {

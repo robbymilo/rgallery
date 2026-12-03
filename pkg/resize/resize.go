@@ -125,7 +125,7 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 			return nil, pathErr
 		}
 		if path != originalPath {
-			defer os.RemoveAll(filepath.Dir(path))
+			defer func() { _ = os.RemoveAll(filepath.Dir(path)) }()
 		}
 		img, err = imaging.Open(path, imaging.AutoOrientation(true))
 		if err == nil {
@@ -168,7 +168,7 @@ func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, e
 		return nil, fmt.Errorf("error converting heic to temp jpg file: %v", err)
 	}
 	if path != originalPath {
-		defer os.RemoveAll(filepath.Dir(path))
+		defer func() { _ = os.RemoveAll(filepath.Dir(path)) }()
 	}
 
 	img, err := imaging.Open(path, imaging.AutoOrientation(true))
@@ -401,7 +401,7 @@ func DecodeImage(path string) (image.Image, error) {
 		return nil, fmt.Errorf("error converting heic to temp jpg file: %v", err)
 	}
 	if path != originalPath {
-		defer os.RemoveAll(filepath.Dir(path))
+		defer func() { _ = os.RemoveAll(filepath.Dir(path)) }()
 	}
 
 	f, err := os.Open(path)
@@ -445,7 +445,7 @@ func readSourceICCProfile(path string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(filepath.Dir(converted))
+		defer func() { _ = os.RemoveAll(filepath.Dir(converted)) }()
 		return readJPEGICCProfile(converted)
 	}
 	return readJPEGICCProfile(path)

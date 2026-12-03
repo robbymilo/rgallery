@@ -170,11 +170,15 @@ func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte
 			if err != nil {
 				return nil, fmt.Errorf("error reading response body: %v", err)
 			}
-			profile, profileErr := readSourceICCProfile(path)
-			if profileErr == nil && len(profile) > 0 && !jpegHasICCProfile(file) {
-				file, err = addJPEGICCProfile(file, profile)
-				if err != nil {
-					return nil, fmt.Errorf("error preserving source image color profile: %v", err)
+			var profile []byte
+			if media.Type == "image" {
+				var profileErr error
+				profile, profileErr = readSourceICCProfile(path)
+				if profileErr == nil && len(profile) > 0 && !jpegHasICCProfile(file) {
+					file, err = addJPEGICCProfile(file, profile)
+					if err != nil {
+						return nil, fmt.Errorf("error preserving source image color profile: %v", err)
+					}
 				}
 			}
 

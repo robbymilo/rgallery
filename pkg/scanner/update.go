@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"fmt"
 	"path/filepath"
 
 	exiftool "github.com/barasher/go-exiftool"
@@ -11,6 +12,12 @@ import (
 
 // updateMediaItem removes a media item from the db, and initiates a new addition of the same item.
 func updateMediaItem(relative_path string, regenThumb bool, et, convertedEt *exiftool.Exiftool, h *geo.Handlers, c Conf, media Media, cache *cache.Cache, metrics *scanMetrics, signature fileSignature) error {
+
+	if media.Type == "video" && regenThumb && !c.PreGenerateThumb {
+		if err := removeThumbs(relative_path, media, c); err != nil {
+			return fmt.Errorf("invalidating video thumbnails: %w", err)
+		}
+	}
 
 	// remove media
 	err := deleteMediaItem(relative_path, false, media, c, cache)

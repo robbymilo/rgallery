@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -15,9 +16,6 @@ import (
 // ServeThumbnail passes the thumbnail request from the router to the handler.
 func ServeThumbnail(w http.ResponseWriter, r *http.Request) {
 	c := r.Context().Value(ConfigKey{}).(Conf)
-	var file []byte
-	var err error
-
 	// get image hash and size from request
 	h, err := DecodeURL(chi.URLParam(r, "hash"))
 	if err != nil {
@@ -32,20 +30,21 @@ func ServeThumbnail(w http.ResponseWriter, r *http.Request) {
 	// get image from the handler
 	p := resize.CreateThumbFilePath(hash, size, c)
 	modTime := time.Now()
-	if fileExists(p) {
-		// send saved thumb if it exists
-		file, err = os.ReadFile(p)
-		if err != nil {
-			c.Logger.Error("error reading saved thumb:", "err", err)
+	var content io.ReadSeeker
+	cached, err := os.Open(p)
+	switch {
+	case err == nil:
+		defer func() { _ = cached.Close() }()
+		var info os.FileInfo
+		info, err = cached.Stat()
+		if err == nil {
+			modTime = info.ModTime()
+			content = cached
 		}
-
-		info, err := os.Stat(p)
-		if err != nil {
-			c.Logger.Error("error stating saved thumb:", "err", err)
-		}
-		modTime = info.ModTime()
-	} else {
+	case errors.Is(err, os.ErrNotExist):
+		var file []byte
 		file, err = resize.HandleThumb(hash, size, c)
+		content = bytes.NewReader(file)
 	}
 
 	// serve a 404 if not found
@@ -62,7 +61,7 @@ func ServeThumbnail(w http.ResponseWriter, r *http.Request) {
 	// serve the image
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
-	http.ServeContent(w, r, "thumbnail", modTime, bytes.NewReader(file))
+	http.ServeContent(w, r, "thumbnail", modTime, content)
 
 }
 

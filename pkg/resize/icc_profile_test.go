@@ -10,7 +10,7 @@ import (
 )
 
 func TestGenerateSingleThumbPreservesJPEGICCProfile(t *testing.T) {
-	const fixture = "../../testdata/icc/IMG_20261107_122122034.jpg"
+	const fixture = "../../testdata/icc/display-p3.jpg"
 	originalProfile, err := readJPEGICCProfile(fixture)
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestGenerateSingleThumbPreservesJPEGICCProfile(t *testing.T) {
 	}
 
 	cache := t.TempDir()
-	media := Media{Hash: 42, Width: 4096, Type: "image"}
+	media := Media{Hash: 42, Width: 940, Type: "image"}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	thumbnail, err := GenerateSingleThumb(fixture, media, 400, Conf{Cache: cache, Quality: 90, Logger: logger})
 	if err != nil {
@@ -47,7 +47,11 @@ func TestGenerateSingleThumbPreservesHEIFICCProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("convert HEIF fixture: %v", err)
 	}
-	defer os.RemoveAll(filepath.Dir(converted))
+	t.Cleanup(func() {
+		if err := os.RemoveAll(filepath.Dir(converted)); err != nil {
+			t.Error(err)
+		}
+	})
 
 	originalProfile, err := readJPEGICCProfile(converted)
 	if err != nil {
@@ -58,7 +62,7 @@ func TestGenerateSingleThumbPreservesHEIFICCProfile(t *testing.T) {
 	}
 
 	cache := t.TempDir()
-	media := Media{Hash: 43, Width: 4032, Type: "image"}
+	media := Media{Hash: 43, Width: 840, Type: "image"}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	thumbnail, err := GenerateSingleThumb(fixture, media, 400, Conf{Cache: cache, Quality: 90, Logger: logger})
 	if err != nil {
