@@ -43,6 +43,7 @@ export function useImageGestures(options: Options) {
     isImage: boolean;
   } | null>(null);
   const tap = useRef<ReturnType<typeof resolveImageTap>['tap']>(null);
+  const pendingCloseClick = useRef(false);
   const slideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearTap = useCallback(() => {
@@ -126,6 +127,7 @@ export function useImageGestures(options: Options) {
     pendingExpansion.current = null;
     pointers.current.clear();
     gesture.current = null;
+    pendingCloseClick.current = false;
     if (slideTimer.current !== null) clearTimeout(slideTimer.current);
     slideTimer.current = null;
     setIsDragging(false);
@@ -238,6 +240,7 @@ export function useImageGestures(options: Options) {
     slideTimer.current = null;
     pointers.current.clear();
     gesture.current = null;
+    pendingCloseClick.current = false;
     setAnimateZoom(false);
     update(fitTransform());
     setDragOffset(0);
@@ -263,6 +266,7 @@ export function useImageGestures(options: Options) {
   }, [options.mediaKey, getNativeScale, update]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pendingCloseClick.current = false;
     if (
       event.button !== 0 ||
       slideTimer.current !== null ||
@@ -332,6 +336,7 @@ export function useImageGestures(options: Options) {
     if (cancelled) {
       pointers.current.clear();
       clearTap();
+      pendingCloseClick.current = false;
     } else if (pointers.current.size) {
       rebaseGesture(true);
       return;
@@ -369,7 +374,9 @@ export function useImageGestures(options: Options) {
       tap.current
     );
     if (result.action === 'open') openViewer(true);
-    else if (result.action === 'close') closeZoom(true);
+    // Keep the fullscreen viewer in place until the browser dispatches click.
+    // Closing on pointerup lets that click land on a thumbnail underneath it.
+    else if (result.action === 'close') pendingCloseClick.current = true;
     else if (result.action === 'zoom') toggleZoom(point, event.pointerType !== 'touch');
     tap.current = result.tap;
   };
@@ -393,6 +400,13 @@ export function useImageGestures(options: Options) {
       onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => endPointer(event),
       onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => endPointer(event, true),
       onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) => endPointer(event, true),
+      onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
+        if (!pendingCloseClick.current) return;
+        pendingCloseClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+        closeZoom(true);
+      },
     },
   };
 }
