@@ -5,6 +5,7 @@ import { VirtualGrid } from '../components/VirtualGrid';
 import { TimelineScrubber } from '../components/TimelineScrubber';
 import FilterBar from '../components/FilterBar';
 import Error from '../components/Error';
+import { formatCalendarDate, parseCalendarDate, validCalendarDate } from '../lib/dates';
 
 const PAGE_SIZE = 1000;
 const STORAGE_KEY = 'rgallery_scroll_date';
@@ -75,7 +76,7 @@ const App: React.FC = () => {
       width: p.w,
       height: p.h,
       aspectRatio: p.w / p.h,
-      date: new Date(p.d),
+      date: parseCalendarDate(p.d),
       type: p.t === 'video' ? 'video' : 'image',
       color: p.c,
       path: p.path,
@@ -144,9 +145,9 @@ const App: React.FC = () => {
     const handleMemoryScroll = (e: Event) => {
       console.log('[Timeline] Received memory-scroll event');
       const customEvent = e as CustomEvent;
-      const dateStr = customEvent.detail?.date;
+      const dateStr = validCalendarDate(customEvent.detail?.date);
       if (dateStr) {
-        const dateObj = new Date(dateStr);
+        const dateObj = parseCalendarDate(dateStr);
         if (!isNaN(dateObj.getTime())) {
           jumpToDate(dateObj, false);
         }
@@ -222,19 +223,16 @@ const App: React.FC = () => {
         setTotalCount(initResponse.meta.total);
 
         const params = new URLSearchParams(window.location.search);
-        let dateParam = params.get('date');
-        if (!dateParam) {
-          dateParam = localStorage.getItem(STORAGE_KEY);
-        }
+        const dateParam = validCalendarDate(params.get('date') || localStorage.getItem(STORAGE_KEY));
 
         console.log('[Timeline] dateParam from URL or localStorage:', dateParam);
 
         let targetIndex = 0;
         let targetDateObj: Date | null = null;
 
-        if (dateParam && !isNaN(new Date(dateParam).getTime())) {
-          targetDateObj = new Date(dateParam);
-          const dateStr = dateParam.split('T')[0];
+        if (dateParam) {
+          targetDateObj = parseCalendarDate(dateParam);
+          const dateStr = dateParam;
           console.log('[Timeline] Calculating index for date:', dateStr);
           for (const item of globalTimeline) {
             if (item.date > dateStr) {
@@ -438,7 +436,7 @@ const App: React.FC = () => {
   };
 
   const performJump = async (date: Date, updateUrl: boolean, signal?: AbortSignal) => {
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = formatCalendarDate(date);
     let index = 0;
 
     // Calculate global index of the target date
@@ -604,7 +602,7 @@ const App: React.FC = () => {
 
   const handleScrollToTop = useCallback(() => {
     if (timeline.length === 0) return;
-    const firstDate = new Date(timeline[0].date);
+    const firstDate = parseCalendarDate(timeline[0].date);
     if (minOffset === 0) {
       void handleRefresh();
     } else {
@@ -627,7 +625,7 @@ const App: React.FC = () => {
       clearTimeout(storageTimeoutRef.current);
     }
     storageTimeoutRef.current = window.setTimeout(() => {
-      const dateStr = date.toISOString().split('T')[0];
+      const dateStr = formatCalendarDate(date);
       localStorage.setItem(STORAGE_KEY, dateStr);
     }, 50);
   };

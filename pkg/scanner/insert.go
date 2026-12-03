@@ -345,7 +345,7 @@ func insertMediaItem(media Media, c Conf, metrics *scanMetrics) error {
 				media.Height,
 				media.Ratio,
 				media.Padding,
-				string(media.Date.Format("2006-01-02T15:04:05.000Z")),
+				media.Date.UTC().Format(database.MediaDateLayout),
 				string(media.Modified.UTC().Format(time.RFC3339Nano)),
 				media.Folder,
 				media.Rating,

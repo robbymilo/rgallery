@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import ArrowUp from '../svg/arrow-up.svg?react';
 import { Photo, NodeType, PhotoRowNode, DateHeaderNode, VirtualItem } from '../types';
 import justifiedLayout from 'justified-layout';
+import { formatCalendarDate, parseCalendarDate } from '../lib/dates';
 
 interface VirtualGridProps {
   photos: Photo[];
@@ -29,7 +30,7 @@ const ROW_GAP = 4;
 const groupByDate = (photos: Photo[]): Record<string, Photo[]> => {
   const groups: Record<string, Photo[]> = {};
   for (const photo of photos) {
-    const key = photo.date.toISOString().split('T')[0];
+    const key = formatCalendarDate(photo.date);
     if (!groups[key]) {
       groups[key] = [];
     }
@@ -43,7 +44,7 @@ const computeLayout = (photos: Photo[], containerWidth: number, targetRowHeight:
 
   const groups = groupByDate(photos);
   // Sort dates descending
-  const sortedDates = Object.keys(groups).sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
+  const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
 
   const items: VirtualItem[] = [];
   let currentTop = 0;
@@ -56,7 +57,7 @@ const computeLayout = (photos: Photo[], containerWidth: number, targetRowHeight:
       type: NodeType.DATE_HEADER,
       id: `header-${dateKey}`,
       date: dateKey,
-      dateObj: new Date(dateKey),
+      dateObj: parseCalendarDate(dateKey),
       height: DATE_HEADER_HEIGHT,
       top: currentTop,
     });
@@ -184,7 +185,7 @@ export const VirtualGrid: React.FC<VirtualGridProps> = ({
       scrollToTarget && pendingScrollRetryRef.current && scrollToTarget.timestamp === lastProcessedTimestampRef.current;
 
     if (isNewRequest || isRetry) {
-      const dateStr = scrollToTarget!.date.toISOString().split('T')[0];
+      const dateStr = formatCalendarDate(scrollToTarget!.date);
       console.log(
         '[VirtualGrid] Scroll request for date:',
         dateStr,
@@ -369,7 +370,7 @@ export const VirtualGrid: React.FC<VirtualGridProps> = ({
 
     console.log('[VirtualGrid] Visible date changed to', currentHeaderDate);
 
-    const dateStr = currentHeaderDate.toISOString().split('T')[0];
+    const dateStr = formatCalendarDate(currentHeaderDate);
     if (dateStr !== lastReportedDateRef.current) {
       lastReportedDateRef.current = dateStr;
       onVisibleDateChange(currentHeaderDate);
@@ -456,9 +457,9 @@ export const VirtualGrid: React.FC<VirtualGridProps> = ({
                     <div className="flex items-baseline gap-3">
                       <h2
                         className="pt-2 tracking-tight text-gray-900 opacity-80 dark:text-white dark:opacity-90"
-                        title={headerNode.dateObj.toISOString()}
+                        title={formatCalendarDate(headerNode.dateObj)}
                       >
-                        {headerNode.dateObj.toUTCString().slice(0, 4)} {headerNode.dateObj.getFullYear()}{' '}
+                        {headerNode.dateObj.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric' })}{' '}
                         {headerNode.dateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}
                       </h2>
                     </div>

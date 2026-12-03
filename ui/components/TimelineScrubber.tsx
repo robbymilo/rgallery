@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { ApiTimelineItem } from '../types';
+import { parseCalendarDate } from '../lib/dates';
 import Scrubber from '../svg/scrubber.svg?react';
 
 interface TimelineScrubberProps {
@@ -62,7 +63,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
     let monthTotals = new Map<string, number>();
     let totalItems = 0 as number;
     timeline.forEach((m) => {
-      const d = new Date(m.date);
+      const d = parseCalendarDate(m.date);
       // month is zero based key
       const key = d.getFullYear() + '-' + d.getMonth();
       monthTotals.set(key, (monthTotals.get(key) || 0) + m.count);
@@ -71,7 +72,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
 
     // Each month has one tick; its target must be the newest day in that month.
     [...timeline].sort((a, b) => b.date.localeCompare(a.date)).forEach((item) => {
-      const d = new Date(item.date);
+      const d = parseCalendarDate(item.date);
       const year = d.getFullYear();
       const month = d.getMonth();
 
@@ -274,7 +275,7 @@ export const TimelineScrubber: React.FC<TimelineScrubberProps> = ({
     const node = flatNodes[clampedIndex];
 
     if (node) {
-      const date = new Date(node.dateStr);
+      const date = parseCalendarDate(node.dateStr);
       if (!lastScrubbedDateRef.current || lastScrubbedDateRef.current.getTime() !== date.getTime()) {
         lastScrubbedDateRef.current = date;
         onScrub(date);

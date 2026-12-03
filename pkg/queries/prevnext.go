@@ -155,9 +155,9 @@ func GetNext(date time.Time, hash uint32, total int, params FilterParams, previo
 	paramIdx++
 	stmt.BindInt64(paramIdx, int64(params.Rating))
 	paramIdx++
-	stmt.BindText(paramIdx, date.Format("2006-01-02T15:04:05.000Z"))
+	stmt.BindText(paramIdx, date.Format(database.MediaDateLayout))
 	paramIdx++
-	stmt.BindText(paramIdx, date.Format("2006-01-02T15:04:05.000Z"))
+	stmt.BindText(paramIdx, date.Format(database.MediaDateLayout))
 	paramIdx++
 	stmt.BindText(paramIdx, date.Format("0001-01-01T00:00:00.000Z"))
 	paramIdx++
@@ -240,7 +240,7 @@ func GetNext(date time.Time, hash uint32, total int, params FilterParams, previo
 			Height:    int(stmt.ColumnInt64(5)),
 		}
 
-		t, err := time.Parse("2006-01-02T15:04:05.000Z", stmt.ColumnText(6))
+		t, err := time.Parse(database.MediaDateLayout, stmt.ColumnText(6))
 		if err != nil {
 			return nil, fmt.Errorf("error parsing date for media item: %v", err)
 		}
@@ -409,9 +409,9 @@ func GetPrevious(date time.Time, hash uint32, params FilterParams, c Conf) ([]Pr
 
 	stmt.BindInt64(paramIdx, int64(params.Rating))
 	paramIdx++
-	stmt.BindText(paramIdx, date.Format("2006-01-02T15:04:05.000Z"))
+	stmt.BindText(paramIdx, date.Format(database.MediaDateLayout))
 	paramIdx++
-	stmt.BindText(paramIdx, date.Format("2006-01-02T15:04:05.000Z"))
+	stmt.BindText(paramIdx, date.Format(database.MediaDateLayout))
 	paramIdx++
 	stmt.BindText(paramIdx, date.Format("0001-01-01T00:00:00.000Z"))
 	paramIdx++
@@ -485,7 +485,7 @@ func GetPrevious(date time.Time, hash uint32, params FilterParams, c Conf) ([]Pr
 			Height:    int(stmt.ColumnInt64(5)),
 		}
 
-		t, err := time.Parse("2006-01-02T15:04:05.000Z", stmt.ColumnText(6))
+		t, err := time.Parse(database.MediaDateLayout, stmt.ColumnText(6))
 		if err != nil {
 			return nil, fmt.Errorf("error parsing date for media item: %v", err)
 		}

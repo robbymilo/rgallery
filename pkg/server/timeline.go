@@ -1,14 +1,15 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
 	cache "github.com/patrickmn/go-cache"
+	"github.com/robbymilo/rgallery/pkg/database"
 	"github.com/robbymilo/rgallery/pkg/queries"
 	"github.com/robbymilo/rgallery/pkg/render"
+	"github.com/robbymilo/rgallery/pkg/timezone"
 	"github.com/robbymilo/rgallery/pkg/types"
 )
 
@@ -47,6 +48,9 @@ func ServeTimeline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params.PageSize = 1000
+	if params.Timezone == "" {
+		params.Timezone = "UTC"
+	}
 
 	response, err := queries.GetTimeline(&params, c)
 	if err != nil {
@@ -60,7 +64,7 @@ func ServeTimeline(w http.ResponseWriter, r *http.Request) {
 		c.Logger.Error("error rendering timeline response", "error", err)
 	}
 
-	cacheHandle.Set(fmt.Sprint(r.URL)+time.Now().Format("2006-01-02"), response, cache.NoExpiration)
+	cacheHandle.Set(cacheContext["key"].(string), response, cache.NoExpiration)
 }
 
 func ServeTimelineBuckets(w http.ResponseWriter, r *http.Request) {
@@ -81,13 +85,14 @@ func ServeTimelineBucket(w http.ResponseWriter, r *http.Request) {
 	c := r.Context().Value(ConfigKey{}).(Conf)
 	params := r.Context().Value(ParamsKey{}).(FilterParams)
 	month := r.URL.Query().Get("month")
-	parsed, err := time.Parse("2006-01", month)
+	start, end, err := timezone.MonthRange(month, timezone.Location(params.Timezone))
 	if err != nil {
 		http.Error(w, "month must use YYYY-MM", http.StatusBadRequest)
 		return
 	}
-	params.From = parsed.Format("2006-01-02")
-	params.To = parsed.AddDate(0, 1, 0).Add(-time.Nanosecond).Format(time.RFC3339Nano)
+	params.From = start.Format(database.MediaDateLayout)
+	// The query uses an inclusive upper bound and capture dates have millisecond precision.
+	params.To = end.Add(-time.Millisecond).Format(database.MediaDateLayout)
 	params.Cursor = 0
 	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
 		if parsedCursor, parseErr := strconv.Atoi(cursor); parseErr == nil && parsedCursor >= 0 {

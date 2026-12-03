@@ -30,18 +30,6 @@ func SetupApp(Commit, Tag string) {
 	port := "3000"
 	metricsPort := "3001"
 
-	var tz string
-	tz = os.Getenv("TZ")
-	if tz == "" {
-		tz = "UTC"
-	}
-
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		log.Fatal("error getting timezone:", err)
-	}
-	time.Local = loc
-
 	flags := []cli.Flag{
 		&cli.BoolFlag{
 			Name:  "dev",
@@ -169,7 +157,6 @@ func SetupApp(Commit, Tag string) {
 				go scanner.BackgroundScan("default", c, cache) //nolint:all
 			}
 
-			c.Logger.Info("Timezone: " + fmt.Sprint(time.Local))
 			c.Logger.Info("SHA: https://github.com/robbymilo/rgallery/commit/" + Commit)
 			c.Logger.Info("Version: " + Tag)
 			c.Logger.Info("rgallery listening on: " + port)
@@ -225,7 +212,7 @@ func SetupApp(Commit, Tag string) {
 					scanner.SetScanInProgress(false)
 
 					cache := cache.New(-1, -1)
-					_, err = scanner.Scan("default", c, cache)
+					_, err := scanner.Scan("default", c, cache)
 					if err != nil {
 						c.Logger.Error("error scanning", "error", err)
 						os.Exit(1)
@@ -291,7 +278,7 @@ func SetupApp(Commit, Tag string) {
 								Username: cCtx.Args().Get(0),
 							}
 
-							err = users.RemoveUserConnect(creds, c)
+							err := users.RemoveUserConnect(creds, c)
 							if err != nil {
 								c.Logger.Error("error removing user", "error", err)
 								os.Exit(1)

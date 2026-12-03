@@ -3,14 +3,17 @@ package queries
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 	"zombiezen.com/go/sqlite"
 	"zombiezen.com/go/sqlite/sqlitex"
 
 	"github.com/robbymilo/rgallery/pkg/database"
+	"github.com/robbymilo/rgallery/pkg/timezone"
 	"github.com/robbymilo/rgallery/pkg/types"
 )
 
@@ -82,6 +85,7 @@ func GetTimeline(params *FilterParams, c Conf) (*TimelineResponse, error) {
 		Photos:   []Photo{},
 	}
 	response.Meta.PageSize = params.PageSize
+	loc := timezone.Location(params.Timezone)
 
 	total, err := fetchTotalCount(conn, params, c)
 	if err != nil {
@@ -91,7 +95,7 @@ func GetTimeline(params *FilterParams, c Conf) (*TimelineResponse, error) {
 
 	// calculate histogram for all items when cursor is 0
 	if params.Cursor == 0 {
-		timeline, err := fetchTimelineStats(conn, params, c)
+		timeline, err := fetchTimelineStats(conn, params, loc, c)
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +104,7 @@ func GetTimeline(params *FilterParams, c Conf) (*TimelineResponse, error) {
 		}
 	}
 
-	photos, err := fetchPhotos(conn, params, c)
+	photos, err := fetchPhotos(conn, params, loc, c)
 	if err != nil {
 		return nil, err
 	}
@@ -138,39 +142,19 @@ func GetTimelineBuckets(params *FilterParams, c Conf) ([]TimelineBucket, error) 
 	}
 	defer pool.Put(conn)
 
-	baseQuery, args, err := buildBaseQuery(params, c)
+	days, err := fetchTimelineStats(conn, params, timezone.Location(params.Timezone), c)
 	if err != nil {
 		return nil, err
 	}
-	query := fmt.Sprintf(`
-		SELECT substr(m.date, 1, 7) AS month, COUNT(DISTINCT m.date)
-		%s
-		GROUP BY month
-		ORDER BY month DESC`, baseQuery)
-	stmt, err := conn.Prepare(query)
-	if err != nil {
-		return nil, fmt.Errorf("prepare timeline buckets: %w", err)
-	}
-	defer func() {
-		if err := stmt.Finalize(); err != nil {
-			c.Logger.Error("timeline buckets: finalize stmt error", "err", err)
-		}
-	}()
-	bindArgs(stmt, args)
 
 	buckets := make([]TimelineBucket, 0)
-	for {
-		hasRow, err := stmt.Step()
-		if err != nil {
-			return nil, err
+	for _, day := range days {
+		month := day.Date[:len(timezone.MonthLayout)]
+		if last := len(buckets) - 1; last >= 0 && buckets[last].Date == month {
+			buckets[last].Count += day.Count
+		} else {
+			buckets = append(buckets, TimelineBucket{Date: month, Count: day.Count})
 		}
-		if !hasRow {
-			break
-		}
-		buckets = append(buckets, TimelineBucket{
-			Date:  stmt.ColumnText(0),
-			Count: int(stmt.ColumnInt64(1)),
-		})
 	}
 	return buckets, nil
 }
@@ -181,8 +165,7 @@ func fetchTotalCount(conn *sqlite.Conn, params *FilterParams, c Conf) (int, erro
 		return 0, err
 	}
 
-	// Count unique timestamps
-	query := fmt.Sprintf("SELECT COUNT(DISTINCT m.date) %s", baseQuery)
+	query := fmt.Sprintf("SELECT COUNT(*) %s", baseQuery)
 
 	stmt, err := conn.Prepare(query)
 	if err != nil {
@@ -206,17 +189,13 @@ func fetchTotalCount(conn *sqlite.Conn, params *FilterParams, c Conf) (int, erro
 	return 0, nil
 }
 
-func fetchTimelineStats(conn *sqlite.Conn, params *FilterParams, c Conf) ([]TimelineItem, error) {
+func fetchTimelineStats(conn *sqlite.Conn, params *FilterParams, loc *time.Location, c Conf) ([]TimelineItem, error) {
 	baseQuery, args, err := buildBaseQuery(params, c)
 	if err != nil {
 		return nil, err
 	}
 
-	query := fmt.Sprintf(`
-		SELECT substr(m.date, 1, 10) as day, COUNT(DISTINCT m.date)
-		%s
-		GROUP BY day
-		ORDER BY day DESC`, baseQuery)
+	query := fmt.Sprintf(`SELECT m.date %s`, baseQuery)
 
 	stmt, err := conn.Prepare(query)
 	if err != nil {
@@ -230,7 +209,7 @@ func fetchTimelineStats(conn *sqlite.Conn, params *FilterParams, c Conf) ([]Time
 
 	bindArgs(stmt, args)
 
-	results := make([]TimelineItem, 0)
+	counts := make(map[string]int)
 	for {
 		hasRow, err := stmt.Step()
 		if err != nil {
@@ -239,23 +218,30 @@ func fetchTimelineStats(conn *sqlite.Conn, params *FilterParams, c Conf) ([]Time
 		if !hasRow {
 			break
 		}
-		results = append(results, TimelineItem{
-			Date:  stmt.ColumnText(0),
-			Count: int(stmt.ColumnInt64(1)),
-		})
+		day, err := timezone.DateInLocation(stmt.ColumnText(0), loc)
+		if err != nil {
+			return nil, fmt.Errorf("parse media date: %w", err)
+		}
+		counts[day]++
 	}
+	results := make([]TimelineItem, 0, len(counts))
+	for day, count := range counts {
+		results = append(results, TimelineItem{Date: day, Count: count})
+	}
+	slices.SortFunc(results, func(a, b TimelineItem) int { return strings.Compare(b.Date, a.Date) })
 	return results, nil
 }
 
-func fetchPhotos(conn *sqlite.Conn, params *FilterParams, c Conf) ([]Photo, error) {
+func fetchPhotos(conn *sqlite.Conn, params *FilterParams, loc *time.Location, c Conf) ([]Photo, error) {
 	baseQuery, args, err := buildBaseQuery(params, c)
 	if err != nil {
 		return nil, err
 	}
 
-	// Fetch specific page, grouping by date to deduplicate exact timestamps.
+	// Pagination represents media rows. Identical capture timestamps remain
+	// independently retrievable and are counted consistently with Memories.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT
+		SELECT
 			m.hash,
 			m.width,
 			m.height,
@@ -264,11 +250,10 @@ func fetchPhotos(conn *sqlite.Conn, params *FilterParams, c Conf) ([]Photo, erro
 			m.mediatype
 
 		%s
-		GROUP BY m.date
-		ORDER BY m.%s %s
+		ORDER BY m.%s %s, m.hash %s
 		LIMIT %d OFFSET %d`,
 		baseQuery,
-		params.OrderBy, params.Direction,
+		params.OrderBy, params.Direction, params.Direction,
 		params.PageSize, params.Cursor,
 	)
 
@@ -296,8 +281,8 @@ func fetchPhotos(conn *sqlite.Conn, params *FilterParams, c Conf) ([]Photo, erro
 
 		rawDate := stmt.ColumnText(4)
 		shortDate := rawDate
-		if len(rawDate) >= 10 {
-			shortDate = rawDate[:10]
+		if day, err := timezone.DateInLocation(rawDate, loc); err == nil {
+			shortDate = day
 		}
 
 		photo := Photo{
@@ -336,9 +321,12 @@ func buildBaseQuery(params *FilterParams, c Conf) (string, []interface{}, error)
 	}
 
 	if params.Subject != "" {
-		sb.WriteString(" JOIN images_tags it ON m.hash = it.image_id ")
-		sb.WriteString(" JOIN tags t ON it.tag_id = t.id ")
-		where = append(where, "t.key = ?")
+		where = append(where, `m.hash IN (
+			SELECT it.image_id
+			FROM images_tags it
+			JOIN tags t ON it.tag_id = t.id
+			WHERE t.key = ?
+		)`)
 		args = append(args, params.Subject)
 	}
 

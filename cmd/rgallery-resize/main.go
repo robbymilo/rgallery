@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/go-chi/chi"
 	"github.com/robbymilo/rgallery/pkg/middleware"
@@ -17,18 +16,6 @@ import (
 type Conf = types.Conf
 
 func main() {
-	var tz string
-	tz = os.Getenv("TZ")
-	if tz == "" {
-		tz = "UTC"
-	}
-
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		log.Fatal("error getting timezone:", err)
-	}
-	time.Local = loc
-
 	port := "3001"
 
 	var c = Conf{

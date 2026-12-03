@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/robbymilo/rgallery/pkg/database"
+	"github.com/robbymilo/rgallery/pkg/timezone"
 	"zombiezen.com/go/sqlite"
 	"zombiezen.com/go/sqlite/sqlitex"
 )
@@ -17,7 +18,7 @@ type MediaCollection struct {
 }
 
 // GetMemories returns media items that occurred on the today's date in previous years and groups them into years.
-func GetMemories(day string, c Conf) (Memories, error) {
+func GetMemories(day, timezoneName string, c Conf) (Memories, error) {
 	pool, err := sqlitex.NewPool(database.NewSqlConnectionString(c), sqlitex.PoolOptions{
 		Flags:    sqlite.OpenReadOnly,
 		PoolSize: 5,
@@ -38,32 +39,42 @@ func GetMemories(day string, c Conf) (Memories, error) {
 	defer pool.Put(conn)
 
 	total := 20
-	parsedDay := time.Now()
+	loc := timezone.Location(timezoneName)
+	parsedDay := time.Now().In(loc)
 	if day != "" {
-		parsedDay, err = time.Parse("2006-01-02", day)
+		parsedDay, err = timezone.ParseDate(day)
 		if err != nil {
 			return nil, fmt.Errorf("error parsing day: %v", err)
 		}
 	}
 
-	var dates []string
+	var ranges []string
+	var args []string
 
 	for i := 1; i <= total; i++ {
 		pastDate := parsedDay.AddDate(-i, 0, 0).Format("2006-01-02")
-		dates = append(dates, fmt.Sprintf("DATE('%s')", pastDate))
+		start, end, err := timezone.DayRange(pastDate, loc)
+		if err != nil {
+			return nil, err
+		}
+		ranges = append(ranges, "(date >= ? AND date < ?)")
+		args = append(args, start.Format(database.MediaDateLayout), end.Format(database.MediaDateLayout))
 	}
 
 	query := fmt.Sprintf(`
 SELECT %s
 FROM media
-WHERE DATE(date) IN (%s)
-`, database.Columns(), strings.Join(dates, ", "))
+WHERE %s
+`, database.Columns(), strings.Join(ranges, " OR "))
 
 	stmt, err := conn.Prepare(query)
 	if err != nil {
 		return nil, fmt.Errorf("error preparing SELECT statement: %v", err)
 	}
 
+	for i, arg := range args {
+		stmt.BindText(i+1, arg)
+	}
 	result, err := parseMediaRows(stmt, c)
 	if err != nil {
 		return nil, err
@@ -71,7 +82,7 @@ WHERE DATE(date) IN (%s)
 
 	mediaCollection := MediaCollection{Items: result}
 
-	sortedDays, err := mediaCollection.sortByYear()
+	sortedDays, err := mediaCollection.sortByYear(loc)
 	if err != nil {
 		return nil, fmt.Errorf("error sorting memories: %v", err)
 	}
@@ -84,14 +95,14 @@ WHERE DATE(date) IN (%s)
 	return sortedDays, nil
 }
 
-func (mediaSorter *MediaCollection) sortByYear() (Memories, error) {
+func (mediaSorter *MediaCollection) sortByYear(loc *time.Location) (Memories, error) {
 	// group by year
 	group := make(map[int][]Media)
 	for _, image := range mediaSorter.Items {
-		// Always use UTC time for grouping and output
-		utcDate := image.Date.UTC()
-		image.Date = utcDate
-		year := utcDate.Year()
+		// The query selected browser-local calendar days
+		localDate := image.Date.In(loc)
+		image.Date = localDate
+		year := localDate.Year()
 		group[year] = append(group[year], image)
 	}
 
@@ -101,9 +112,8 @@ func (mediaSorter *MediaCollection) sortByYear() (Memories, error) {
 		if len(yearMediaItems) == 0 {
 			continue
 		}
-		// Use UTC date for root value
-		referenceDate := yearMediaItems[0].Date.UTC()
-		ago := time.Now().UTC().Year() - itemYear
+		referenceDate := yearMediaItems[0].Date
+		ago := time.Now().In(loc).Year() - itemYear
 		var final []Media
 		for i := range yearMediaItems {
 			if i < 3 {
@@ -120,7 +130,7 @@ func (mediaSorter *MediaCollection) sortByYear() (Memories, error) {
 			memories,
 			Memory{
 				Key:   ago,
-				Value: referenceDate.Format("2006-01-02"),
+				Value: referenceDate.Format(timezone.DateLayout),
 				Media: final,
 				Total: len(yearMediaItems),
 			})

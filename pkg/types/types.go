@@ -277,6 +277,7 @@ type FilterParams struct {
 	Software      string
 	FocalLength35 float64
 	Date          string
+	Timezone      string
 }
 
 type Folder struct {
