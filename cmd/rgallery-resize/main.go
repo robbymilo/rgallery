@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/go-chi/chi"
 	"github.com/robbymilo/rgallery/pkg/middleware"
@@ -16,16 +17,22 @@ import (
 type Conf = types.Conf
 
 func main() {
-	port := "3001"
-
 	var c = Conf{
 		Logger: slog.New(slog.NewTextHandler(os.Stdout, nil)),
 	}
 
 	app := &cli.App{
-		Name:  "rgallery-resize",
-		Flags: []cli.Flag{},
+		Name: "rgallery-resize",
+		Flags: []cli.Flag{
+			&cli.IntFlag{
+				Name:    "port",
+				Usage:   "HTTP port for the resize service.",
+				Value:   3001,
+				EnvVars: []string{"RGALLERY_RESIZE_PORT"},
+			},
+		},
 		Action: func(cCtx *cli.Context) error {
+			port := strconv.Itoa(cCtx.Int("port"))
 			r := chi.NewRouter()
 			r.Use(middleware.Logger(c))
 

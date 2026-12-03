@@ -119,17 +119,29 @@ func cliFlags(global bool) []cli.Flag {
 }
 
 func SetupApp(Commit, Tag string) {
-	port := "3000"
-	metricsPort := "3001"
-
 	flags := cliFlags(false)
 
 	app := &cli.App{
 		Name:        "rgallery",
 		Usage:       "A photo and video application.",
 		Description: "The timeline for your photo and video library.",
-		Flags:       cliFlags(true),
+		Flags: append([]cli.Flag{
+			&cli.IntFlag{
+				Name:    "port",
+				Usage:   "HTTP port for the gallery.",
+				Value:   3000,
+				EnvVars: []string{"RGALLERY_PORT"},
+			},
+			&cli.IntFlag{
+				Name:    "metrics-port",
+				Usage:   "HTTP port for metrics.",
+				Value:   3001,
+				EnvVars: []string{"RGALLERY_METRICS_PORT"},
+			},
+		}, cliFlags(true)...),
 		Action: func(cCtx *cli.Context) error {
+			port := strconv.Itoa(cCtx.Int("port"))
+			metricsPort := strconv.Itoa(cCtx.Int("metrics-port"))
 			c := config.GetConf(*cCtx, Commit, Tag)
 
 			c.Logger.Info("thumbnail dir located at " + config.CachePath(c))
@@ -149,7 +161,11 @@ func SetupApp(Commit, Tag string) {
 				}
 			}
 
-			go http.ListenAndServe(":"+metricsPort, m) //nolint:all
+			go func() {
+				if err := http.ListenAndServe(":"+metricsPort, m); err != nil {
+					c.Logger.Error("error starting metrics server", "port", metricsPort, "error", err)
+				}
+			}()
 
 			// load router before starting scan as we need to check for geo and resize service
 			r := SetupRouter(c, cache, Commit, Tag)
