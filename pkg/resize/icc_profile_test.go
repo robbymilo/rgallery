@@ -10,7 +10,7 @@ import (
 )
 
 func TestGenerateSingleThumbPreservesJPEGICCProfile(t *testing.T) {
-	const fixture = "../../testdata/icc/display-p3.jpg"
+	const fixture = "../../testdata/media/icc/IMG_20260923_105453818.jpg"
 	originalProfile, err := readJPEGICCProfile(fixture)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestGenerateSingleThumbPreservesJPEGICCProfile(t *testing.T) {
 }
 
 func TestGenerateSingleThumbPreservesHEIFICCProfile(t *testing.T) {
-	const fixture = "../../testdata/icc/IMG_4364.heif"
+	const fixture = "../../testdata/media/icc/20241107-IMG_4364.heif"
 	converted, err := saveTempHeic(fixture)
 	if err != nil {
 		t.Fatalf("convert HEIF fixture: %v", err)
