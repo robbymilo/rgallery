@@ -130,7 +130,7 @@ func TestScanCharacterization(t *testing.T) {
 	require.Positive(t, metrics.DatabaseTransactions)
 	require.Positive(t, metrics.CacheWrites)
 	require.Positive(t, metrics.ExternalProcessLaunches)
-	require.Equal(t, 2, metrics.ExternalProcessLaunches, "one raw and one converted ExifTool instance per scan")
+	require.Equal(t, 3, metrics.ExternalProcessLaunches, "one raw and one converted ExifTool instance plus one HEIF conversion")
 	require.Positive(t, metrics.PeakMemoryBytes)
 	first := makeScanSnapshot(t, c, firstStatus)
 

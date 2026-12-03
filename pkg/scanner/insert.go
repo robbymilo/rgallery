@@ -30,7 +30,7 @@ type Subject = types.Subject
 // addImage gathers the exif data of an image and passes it to the db inserter.
 func addImage(relative_path, absolute_path string, signature fileSignature, isUpdate, regenThumb bool, et, convertedEt *exiftool.Exiftool, h *geo.Handlers, c Conf, cache *cache.Cache, metrics *scanMetrics) error {
 
-	image, _, err := exif.GetImageExif("image", relative_path, absolute_path, et, convertedEt, h, c, metrics)
+	image, decoded, err := exif.GetImageExif("image", relative_path, absolute_path, et, convertedEt, h, c, metrics)
 	if err != nil {
 		return fmt.Errorf("error getting exif: %v", err)
 	}
@@ -39,7 +39,12 @@ func addImage(relative_path, absolute_path string, signature fileSignature, isUp
 	}
 
 	started := time.Now()
-	generated, err := resize.HandleResize(regenThumb, image, c)
+	var generated int
+	if c.ResizeService == "" && c.PreGenerateThumb && regenThumb {
+		generated, err = resize.GenerateThumbsFromImage(decoded, image, resize.ThumbnailSizes(image), c)
+	} else {
+		generated, err = resize.HandleResize(regenThumb, image, c)
+	}
 	if metrics != nil {
 		metrics.addDuration(&metrics.data.ThumbnailGeneration, time.Since(started))
 		if c.PreGenerateThumb && regenThumb {
@@ -99,10 +104,12 @@ func addVideo(relative_path, absolute_path string, signature fileSignature, isUp
 	generated, err := resize.HandleResize(regenThumb, media, c)
 	if metrics != nil {
 		metrics.addDuration(&metrics.data.ThumbnailGeneration, time.Since(started))
-		metrics.mu.Lock()
-		metrics.data.ThumbnailCount += generated
-		metrics.data.CacheWrites += generated
-		metrics.mu.Unlock()
+		if c.PreGenerateThumb && regenThumb {
+			metrics.mu.Lock()
+			metrics.data.ThumbnailCount += generated
+			metrics.data.CacheWrites += generated
+			metrics.mu.Unlock()
+		}
 		metrics.sampleMemory()
 		metrics.mu.Lock()
 		metrics.data.MediaProcessed++
@@ -113,13 +120,20 @@ func addVideo(relative_path, absolute_path string, signature fileSignature, isUp
 	}
 
 	started = time.Now()
-	im, err := resize.GenerateSingleThumb(absolute_path, media, 400, c)
+	var im []byte
+	if c.PreGenerateThumb && regenThumb {
+		im, err = resize.GenerateSingleThumb(absolute_path, media, 400, c)
+	} else {
+		im, err = resize.RenderThumbnailFromPath(absolute_path, media, 400, c)
+	}
 	if metrics != nil {
 		metrics.addDuration(&metrics.data.ThumbnailGeneration, time.Since(started))
-		metrics.mu.Lock()
-		metrics.data.ThumbnailCount++
-		metrics.data.CacheWrites++
-		metrics.mu.Unlock()
+		if c.PreGenerateThumb && regenThumb {
+			metrics.mu.Lock()
+			metrics.data.ThumbnailCount++
+			metrics.data.CacheWrites++
+			metrics.mu.Unlock()
+		}
 		metrics.sampleMemory()
 	}
 	if err != nil {

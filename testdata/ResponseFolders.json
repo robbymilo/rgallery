@@ -172,6 +172,30 @@
       "imageCount": 1
     },
     {
+      "id": 2028012018,
+      "name": "icc",
+      "path": "icc",
+      "media": [
+        {
+          "hash": 97394642,
+          "path": "icc/IMG_20260923_105453818.jpg",
+          "width": 940,
+          "height": 705,
+          "color": "#769BDE",
+          "srcset": "/api/img/97394642/200 200w, /api/img/97394642/400 400w, /api/img/97394642/800 800w, /api/img/97394642/940 940w"
+        },
+        {
+          "hash": 2420274226,
+          "path": "icc/20241107-IMG_4364.heif",
+          "width": 840,
+          "height": 630,
+          "color": "#ABCDF1",
+          "srcset": "/api/img/2420274226/200 200w, /api/img/2420274226/400 400w, /api/img/2420274226/800 800w, /api/img/2420274226/840 840w"
+        }
+      ],
+      "imageCount": 2
+    },
+    {
       "id": 2022847241,
       "name": "misc",
       "path": "misc",
@@ -221,7 +245,7 @@
     }
   ],
   "title": "Folders",
-  "total": 8,
+  "total": 9,
   "pagesize": -1,
   "page": 1,
   "orderby": "date",

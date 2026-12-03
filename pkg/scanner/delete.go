@@ -5,15 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strconv"
 
 	cache "github.com/patrickmn/go-cache"
-	"github.com/robbymilo/rgallery/pkg/config"
 	"github.com/robbymilo/rgallery/pkg/database"
 	"github.com/robbymilo/rgallery/pkg/hash"
 	"github.com/robbymilo/rgallery/pkg/middleware"
-	"github.com/robbymilo/rgallery/pkg/sizes"
+	"github.com/robbymilo/rgallery/pkg/resize"
 )
 
 // deleteMediaItem coordinates the removal of a media item, any associated tags and folders, and thumbnails.
@@ -111,40 +108,13 @@ func deleteMediaItem(path string, removeDeletedThumbnails bool, media Media, c C
 }
 
 func removeThumbs(path string, media Media, c Conf) error {
-	var err error
-	// remove thumbnails
-	file := fmt.Sprintf("%d.jpg", media.Hash)
 	c.Logger.Info("removing thumbnails for " + path)
-
-	var thumb_file string
-	cache_path := config.CachePath(c)
-	final := false
-
-	for _, size := range sizes.GetSizes() {
-
-		if size <= media.Width {
-			thumb_file = filepath.Join(cache_path, strconv.Itoa(size), file)
-			if _, err := os.Stat(thumb_file); err == nil {
-				// remove file
-				err := os.Remove(thumb_file)
-				if err != nil {
-					return fmt.Errorf("error removing thumbnail file: %v", err)
-				}
-
-			}
-		} else if !final {
-			final = true
-			thumb_file = filepath.Join(cache_path, strconv.Itoa(media.Width), file)
-			if _, err := os.Stat(thumb_file); err == nil {
-				// remove file
-				err := os.Remove(thumb_file)
-				if err != nil {
-					return fmt.Errorf("error removing thumbnail file: %v", err)
-				}
-
-			}
+	for _, size := range resize.ThumbnailSizes(media) {
+		thumbPath := resize.CreateThumbFilePath(media.Hash, size, c)
+		if err := os.Remove(thumbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("error removing thumbnail file: %w", err)
 		}
 	}
 
-	return err
+	return nil
 }

@@ -262,13 +262,13 @@
   },
   "previous": [
     {
-      "hash": 978459205,
-      "color": "#C1C1C5",
+      "hash": 2420274226,
+      "color": "#ABCDF1",
       "type": "image",
-      "path": "2024/105-5.jpg",
-      "width": 6000,
-      "height": 4006,
-      "srcset": "/api/img/978459205/200 200w, /api/img/978459205/400 400w, /api/img/978459205/800 800w, /api/img/978459205/1200 1200w, /api/img/978459205/1800 1800w, /api/img/978459205/2400 2400w, /api/img/978459205/4000 4000w"
+      "path": "icc/20241107-IMG_4364.heif",
+      "width": 840,
+      "height": 630,
+      "srcset": "/api/img/2420274226/200 200w, /api/img/2420274226/400 400w, /api/img/2420274226/800 800w, /api/img/2420274226/840 840w"
     },
     {
       "hash": 3180326017,

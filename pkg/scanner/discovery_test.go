@@ -12,7 +12,7 @@ import (
 )
 
 func TestMediaExtensionsAreCaseInsensitive(t *testing.T) {
-	for _, path := range []string{"photo.JpG", "photo.JPEG", "photo.HeIc", "photo.GiF", "photo.PnG"} {
+	for _, path := range []string{"photo.JpG", "photo.JPEG", "photo.HeIc", "photo.HeIf", "photo.GiF", "photo.PnG"} {
 		if !isImage(path) {
 			t.Errorf("isImage(%q) = false, want true", path)
 		}
@@ -52,6 +52,40 @@ func TestMediaModifiedHandlesMissingFileInfo(t *testing.T) {
 	c := Conf{Logger: logger}
 	if mediaModified(Media{Path: "missing.jpg"}, nil, c) {
 		t.Fatal("mediaModified returned true without file info")
+	}
+}
+
+func TestMediaModifiedAcceptsLegacyMillisecondTimestamps(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "photo.jpg")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modTime := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.UTC)
+	if err := os.Chtimes(path, modTime, modTime); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyTime := modTime.Truncate(time.Millisecond)
+	tests := []struct {
+		name     string
+		stored   time.Time
+		modified bool
+	}{
+		{name: "exact", stored: modTime},
+		{name: "legacy truncation", stored: legacyTime},
+		{name: "different millisecond", stored: legacyTime.Add(-time.Millisecond), modified: true},
+		{name: "different nanosecond", stored: modTime.Add(-time.Nanosecond), modified: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			media := Media{Path: path, Modified: tt.stored}
+			if got := mediaModified(media, info, Conf{}); got != tt.modified {
+				t.Fatalf("mediaModified() = %t, want %t", got, tt.modified)
+			}
+		})
 	}
 }
 

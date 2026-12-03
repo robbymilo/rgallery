@@ -19,6 +19,10 @@
         "key": "misc"
       },
       {
+        "id": 2028012018,
+        "key": "icc"
+      },
+      {
         "id": 2425397288,
         "key": "2018/20180304-bogus"
       },
@@ -435,6 +439,15 @@
     ],
     "images_virtual": [
       {
+        "date": "2026-09-23T10:54:53.000Z",
+        "folder": "icc",
+        "hash": 97394642,
+        "mediatype": "image",
+        "modified": "2023-11-21T20:44:53.923Z",
+        "path": "icc/IMG_20260923_105453818.jpg",
+        "subject": "[]"
+      },
+      {
         "date": "2016-04-25T02:52:27.730Z",
         "folder": "2016/boise",
         "hash": 264898052,
@@ -496,6 +509,15 @@
         "modified": "2023-11-21T20:44:53.923Z",
         "path": "misc/105-2.jpg",
         "subject": "[{\"key\":\"camping\",\"value\":\"Camping\"},{\"key\":\"oregon\",\"value\":\"Oregon\"},{\"key\":\"owyhee\",\"value\":\"Owyhee\"}]"
+      },
+      {
+        "date": "2024-11-07T00:00:00.000Z",
+        "folder": "icc",
+        "hash": 2420274226,
+        "mediatype": "image",
+        "modified": "2023-11-21T20:44:53.923Z",
+        "path": "icc/20241107-IMG_4364.heif",
+        "subject": "[]"
       },
       {
         "date": "2018-03-04T23:18:25.000Z",
@@ -571,6 +593,38 @@
       }
     ],
     "media": [
+      {
+        "altitude": 0,
+        "aperture": 0,
+        "camera": "",
+        "color": "#769BDE",
+        "date": "2026-09-23T10:54:53.000Z",
+        "description": "",
+        "focallength": 0,
+        "focallength35": 0,
+        "focusdistance": 0,
+        "folder": "icc",
+        "hash": 97394642,
+        "height": 705,
+        "iso": 0,
+        "latitude": 0,
+        "lens": "",
+        "location": "",
+        "longitude": 0,
+        "mediatype": "image",
+        "modified": "2023-11-21T20:44:53.923Z",
+        "offset": 0,
+        "padding": 75,
+        "path": "icc/IMG_20260923_105453818.jpg",
+        "rating": 0,
+        "ratio": 0.75,
+        "rotation": 0,
+        "shutterspeed": "",
+        "software": "",
+        "subject": "[]",
+        "title": "",
+        "width": 940
+      },
       {
         "altitude": 0,
         "aperture": 2,
@@ -794,6 +848,38 @@
         "subject": "[{\"key\":\"camping\",\"value\":\"Camping\"},{\"key\":\"oregon\",\"value\":\"Oregon\"},{\"key\":\"owyhee\",\"value\":\"Owyhee\"}]",
         "title": "Leslie Gulch / Camping",
         "width": 4102
+      },
+      {
+        "altitude": 0,
+        "aperture": 0,
+        "camera": "",
+        "color": "#ABCDF1",
+        "date": "2024-11-07T00:00:00.000Z",
+        "description": "",
+        "focallength": 0,
+        "focallength35": 0,
+        "focusdistance": 0,
+        "folder": "icc",
+        "hash": 2420274226,
+        "height": 630,
+        "iso": 0,
+        "latitude": 0,
+        "lens": "",
+        "location": "",
+        "longitude": 0,
+        "mediatype": "image",
+        "modified": "2023-11-21T20:44:53.923Z",
+        "offset": 0,
+        "padding": 75,
+        "path": "icc/20241107-IMG_4364.heif",
+        "rating": 0,
+        "ratio": 0.75,
+        "rotation": 0,
+        "shutterspeed": "",
+        "software": "",
+        "subject": "[]",
+        "title": "",
+        "width": 840
       },
       {
         "altitude": 0,
@@ -1578,6 +1664,11 @@
       "height": 133
     },
     {
+      "path": "200/2420274226.jpg",
+      "width": 200,
+      "height": 150
+    },
+    {
       "path": "200/2466013923.jpg",
       "width": 200,
       "height": 134
@@ -1631,6 +1722,11 @@
       "path": "200/651935749.jpg",
       "width": 200,
       "height": 134
+    },
+    {
+      "path": "200/97394642.jpg",
+      "width": 200,
+      "height": 150
     },
     {
       "path": "200/978459205.jpg",
@@ -1733,6 +1829,11 @@
       "height": 266
     },
     {
+      "path": "400/2420274226.jpg",
+      "width": 400,
+      "height": 300
+    },
+    {
       "path": "400/2466013923.jpg",
       "width": 400,
       "height": 267
@@ -1786,6 +1887,11 @@
       "path": "400/651935749.jpg",
       "width": 400,
       "height": 267
+    },
+    {
+      "path": "400/97394642.jpg",
+      "width": 400,
+      "height": 300
     },
     {
       "path": "400/978459205.jpg",
@@ -1853,6 +1959,11 @@
       "height": 531
     },
     {
+      "path": "800/2420274226.jpg",
+      "width": 800,
+      "height": 600
+    },
+    {
       "path": "800/2466013923.jpg",
       "width": 800,
       "height": 534
@@ -1908,9 +2019,24 @@
       "height": 534
     },
     {
+      "path": "800/97394642.jpg",
+      "width": 800,
+      "height": 600
+    },
+    {
       "path": "800/978459205.jpg",
       "width": 800,
       "height": 534
+    },
+    {
+      "path": "840/2420274226.jpg",
+      "width": 840,
+      "height": 630
+    },
+    {
+      "path": "940/97394642.jpg",
+      "width": 940,
+      "height": 705
     }
   ],
   "scan_errors": []

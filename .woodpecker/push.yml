@@ -17,7 +17,7 @@ steps:
   - name: test
     image: golang:1.25.10-alpine3.23
     commands:
-      - apk add make git exiftool ffmpeg gcc g++
+      - apk add make git exiftool ffmpeg gcc g++ vips-heif vips-tools
       - make test
 
   - name: build
