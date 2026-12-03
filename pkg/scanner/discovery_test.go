@@ -12,7 +12,7 @@ import (
 )
 
 func TestMediaExtensionsAreCaseInsensitive(t *testing.T) {
-	for _, path := range []string{"photo.JpG", "photo.JPEG", "photo.HeIc", "photo.GiF", "photo.PnG"} {
+	for _, path := range []string{"photo.JpG", "photo.JPEG", "photo.HeIc", "photo.HeIf", "photo.GiF", "photo.PnG"} {
 		if !isImage(path) {
 			t.Errorf("isImage(%q) = false, want true", path)
 		}

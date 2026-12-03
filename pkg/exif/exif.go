@@ -115,7 +115,7 @@ func GetImageExif(mediatype, relative_path, absolute_path string, et, convertedE
 		}
 
 		// dominant color
-		color = dominantcolor.Hex(dominantcolor.Find(img))
+		color = dominantcolor.Hex(dominantcolor.Find(resize.ImagePixels(img)))
 		if metrics != nil {
 			metrics.ImageProcessing(time.Since(started))
 		}

@@ -17,6 +17,7 @@ Images:
 - .jpg
 - .jpeg
 - .heic
+- .heif
 - .gif
 - .png
 

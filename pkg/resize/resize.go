@@ -2,7 +2,6 @@ package resize
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -24,6 +23,21 @@ import (
 
 type Conf = types.Conf
 type Media = types.Media
+
+// profiledImage carries an embedded source ICC profile alongside decoded
+// pixels, since Go's image decoders discard JPEG APP2 metadata.
+type profiledImage struct {
+	image.Image
+	profile []byte
+}
+
+// ImagePixels returns the decoded image for consumers that use its concrete pixel format.
+func ImagePixels(img image.Image) image.Image {
+	if profiled, ok := img.(profiledImage); ok {
+		return profiled.Image
+	}
+	return img
+}
 
 var externalProcessObserver struct {
 	sync.RWMutex
@@ -105,11 +119,18 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 		}
 		img, err = imaging.Decode(frame)
 	case "image":
+		originalPath := path
 		path, pathErr := saveTempHeic(path)
 		if pathErr != nil {
 			return nil, pathErr
 		}
+		if path != originalPath {
+			defer os.RemoveAll(filepath.Dir(path))
+		}
 		img, err = imaging.Open(path, imaging.AutoOrientation(true))
+		if err == nil {
+			img = withICCProfile(path, img)
+		}
 	default:
 		return nil, fmt.Errorf("file is not a video or image")
 	}
@@ -117,6 +138,11 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 		return nil, fmt.Errorf("error decoding original media: %v", err)
 	}
 
+	var sourceProfile []byte
+	if profiled, ok := img.(profiledImage); ok {
+		sourceProfile = profiled.profile
+		img = profiled.Image
+	}
 	img = imaging.Resize(img, size, 0, imaging.Lanczos)
 	quality := c.Quality
 	if quality < 1 || quality > 100 {
@@ -126,6 +152,9 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 	if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, err
 	}
+	if len(sourceProfile) > 0 {
+		return addJPEGICCProfile(output.Bytes(), sourceProfile)
+	}
 	return output.Bytes(), nil
 }
 
@@ -133,15 +162,20 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, error) {
 	var file []byte
 
+	originalPath := path
 	path, err := saveTempHeic(path)
 	if err != nil {
 		return nil, fmt.Errorf("error converting heic to temp jpg file: %v", err)
+	}
+	if path != originalPath {
+		defer os.RemoveAll(filepath.Dir(path))
 	}
 
 	img, err := imaging.Open(path, imaging.AutoOrientation(true))
 	if err != nil {
 		return nil, fmt.Errorf("error decoding original image: %v", err)
 	}
+	img = withICCProfile(path, img)
 
 	// if media.Rotation != 0 {
 	// 	img = imaging.Rotate(img, media.Rotation, color.Transparent)
@@ -154,19 +188,6 @@ func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, e
 			return nil, fmt.Errorf("error getting thumb from resizer: %v", err)
 		}
 
-		// remove the temp file
-		if strings.Contains(strings.ToLower(path), ".heic") {
-
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-				return nil, fmt.Errorf("file does not exist: %v", err)
-			}
-
-			err := os.Remove(path)
-			if err != nil {
-				return nil, fmt.Errorf("error removing temp heic: %v", err)
-			}
-		}
-
 	} else {
 		err := imageToThumb(img, media, size, c)
 		if err != nil {
@@ -177,19 +198,6 @@ func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, e
 		file, err = os.ReadFile(CreateThumbFilePath(media.Hash, size, c))
 		if err != nil {
 			return nil, fmt.Errorf("error loading generated thumb: %v", err)
-		}
-
-		// remove the temp file
-		if strings.Contains(strings.ToLower(path), ".heic") {
-
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-				return nil, fmt.Errorf("file does not exist: %v", err)
-			}
-
-			err := os.Remove(path)
-			if err != nil {
-				return nil, fmt.Errorf("error removing temp heic: %v", err)
-			}
 		}
 
 	}
@@ -254,9 +262,17 @@ func GetFFMPEGThumb(video string, frameNum int) (io.Reader, error) {
 
 // convert image to file
 func imageToThumb(img image.Image, media Media, size int, c Conf) error {
+	var profile []byte
+	if profiled, ok := img.(profiledImage); ok {
+		profile = profiled.profile
+		img = profiled.Image
+	}
 
 	// resize the image
 	img = imaging.Resize(img, size, 0, imaging.Lanczos)
+	if len(profile) > 0 {
+		img = profiledImage{Image: img, profile: profile}
+	}
 
 	// AutoOrientation does not work with heic https://github.com/disintegration/imaging/issues/157
 	// if media.Rotation != 0 {
@@ -302,6 +318,11 @@ func SaveImageToDisk(path string, image image.Image, c Conf) error {
 }
 
 func saveImageAtomically(img image.Image, path string, c Conf) error {
+	var profile []byte
+	if profiled, ok := img.(profiledImage); ok {
+		profile = profiled.profile
+		img = profiled.Image
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".rgallery-thumb-*.jpg")
 	if err != nil {
 		return err
@@ -321,6 +342,19 @@ func saveImageAtomically(img image.Image, path string, c Conf) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	if len(profile) > 0 {
+		encoded, err := os.ReadFile(tmpPath)
+		if err != nil {
+			return err
+		}
+		encoded, err = addJPEGICCProfile(encoded, profile)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(tmpPath, encoded, 0600); err != nil {
+			return err
+		}
+	}
 	if err := os.Rename(tmpPath, path); err != nil {
 		return err
 	}
@@ -328,22 +362,23 @@ func saveImageAtomically(img image.Image, path string, c Conf) error {
 	return nil
 }
 
-// saveTempHeic converts a .heic file to .jpg and saves it to /tmp/rgallery for usage.
+// saveTempHeic converts a HEIF/HEIC file to a temporary JPEG for image decoding.
 func saveTempHeic(path string) (string, error) {
-	if strings.ToLower(filepath.Ext(path)) == ".heic" {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".heic" || ext == ".heif" {
 
 		// make temp dir
 		tmpDir, err := os.MkdirTemp("", "rgallery_temp_*")
 		if err != nil {
 			return "", fmt.Errorf("failed to create temporary directory: %v", err)
 		}
+		keep := false
 		defer func() {
-			if err := os.RemoveAll(tmpDir); err != nil {
-				fmt.Printf("os.RemoveAll error: %v\n", err)
+			if !keep {
+				_ = os.RemoveAll(tmpDir)
 			}
 		}()
-
-		tmpFile := tmpDir + filepath.Base(path) + ".jpg"
+		tmpFile := filepath.Join(tmpDir, filepath.Base(path)+".jpg")
 		cmd := exec.Command("vips", "resize", path, tmpFile, "1")
 		observeExternalProcess()
 		_, err = cmd.CombinedOutput()
@@ -352,6 +387,7 @@ func saveTempHeic(path string) (string, error) {
 		}
 
 		path = tmpFile
+		keep = true
 	}
 	return path, nil
 }
@@ -359,9 +395,13 @@ func saveTempHeic(path string) (string, error) {
 func DecodeImage(path string) (image.Image, error) {
 
 	var img image.Image
+	originalPath := path
 	path, err := saveTempHeic(path)
 	if err != nil {
 		return nil, fmt.Errorf("error converting heic to temp jpg file: %v", err)
+	}
+	if path != originalPath {
+		defer os.RemoveAll(filepath.Dir(path))
 	}
 
 	f, err := os.Open(path)
@@ -379,18 +419,107 @@ func DecodeImage(path string) (image.Image, error) {
 		return nil, fmt.Errorf("imageorient.Decode failed: %v", err)
 	}
 
-	// remove the temp file
-	if strings.Contains(strings.ToLower(path), ".heic") {
+	return withICCProfile(path, img), nil
+}
 
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("file does not exist: %v", err)
-		}
-
-		err := os.Remove(path)
-		if err != nil {
-			return nil, fmt.Errorf("error removing temp heic: %v", err)
-		}
+func withICCProfile(path string, img image.Image) image.Image {
+	profile, err := readJPEGICCProfile(path)
+	if err != nil || len(profile) == 0 {
+		return img
 	}
+	return profiledImage{Image: img, profile: profile}
+}
 
-	return img, nil
+func readJPEGICCProfile(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return extractJPEGICCProfile(data), nil
+}
+
+func readSourceICCProfile(path string) ([]byte, error) {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".heic" || ext == ".heif" {
+		converted, err := saveTempHeic(path)
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(filepath.Dir(converted))
+		return readJPEGICCProfile(converted)
+	}
+	return readJPEGICCProfile(path)
+}
+
+func extractJPEGICCProfile(data []byte) []byte {
+	if len(data) < 2 || data[0] != 0xff || data[1] != 0xd8 {
+		return nil
+	}
+	var chunks [][]byte
+	total := 0
+	for pos := 2; pos+4 <= len(data) && data[pos] == 0xff; {
+		marker := data[pos+1]
+		if marker == 0xda || marker == 0xd9 {
+			break
+		}
+		length := int(data[pos+2])<<8 | int(data[pos+3])
+		if length < 2 || pos+2+length > len(data) {
+			break
+		}
+		segment := data[pos+4 : pos+2+length]
+		const signature = "ICC_PROFILE\x00"
+		if marker == 0xe2 && len(segment) >= len(signature)+2 && string(segment[:len(signature)]) == signature {
+			seq, count := int(segment[len(signature)]), int(segment[len(signature)+1])
+			if count > total {
+				total = count
+			}
+			for len(chunks) < count {
+				chunks = append(chunks, nil)
+			}
+			if seq > 0 && seq <= count {
+				chunks[seq-1] = append([]byte(nil), segment[len(signature)+2:]...)
+			}
+		}
+		pos += 2 + length
+	}
+	if total == 0 || len(chunks) < total {
+		return nil
+	}
+	var profile []byte
+	for _, chunk := range chunks[:total] {
+		if chunk == nil {
+			return nil
+		}
+		profile = append(profile, chunk...)
+	}
+	return profile
+}
+
+func jpegHasICCProfile(data []byte) bool { return len(extractJPEGICCProfile(data)) > 0 }
+
+func addJPEGICCProfile(data, profile []byte) ([]byte, error) {
+	if len(data) < 2 || data[0] != 0xff || data[1] != 0xd8 {
+		return nil, fmt.Errorf("invalid JPEG data")
+	}
+	const signature = "ICC_PROFILE\x00"
+	chunkSize := 65519 - len(signature) - 2
+	count := (len(profile) + chunkSize - 1) / chunkSize
+	if count > 255 {
+		return nil, fmt.Errorf("ICC profile is too large")
+	}
+	var out bytes.Buffer
+	out.Write(data[:2])
+	for i := 0; i < count; i++ {
+		start, end := i*chunkSize, (i+1)*chunkSize
+		if end > len(profile) {
+			end = len(profile)
+		}
+		payload := append([]byte(signature), byte(i+1), byte(count))
+		payload = append(payload, profile[start:end]...)
+		length := len(payload) + 2
+		out.Write([]byte{0xff, 0xe2, byte(length >> 8), byte(length)})
+		out.Write(payload)
+	}
+	out.Write(data[2:])
+	return out.Bytes(), nil
 }

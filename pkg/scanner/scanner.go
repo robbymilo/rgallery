@@ -547,7 +547,7 @@ func isImage(path string) bool {
 	}
 
 	ext := strings.ToLower(filepath.Ext(path))
-	accepted := []string{".jpg", ".jpeg", ".heic", ".gif", ".png"}
+	accepted := []string{".jpg", ".jpeg", ".heic", ".heif", ".gif", ".png"}
 	for _, acceptedExt := range accepted {
 		if acceptedExt == ext {
 			return true

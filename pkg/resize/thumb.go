@@ -131,7 +131,8 @@ func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte
 		path := CreateOriginalFilePath(media.Path, c)
 		url := fmt.Sprintf("%s/?size=%d&quality=%d", c.ResizeService, size, c.Quality)
 
-		if strings.ToLower(filepath.Ext(path)) == ".heic" {
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext == ".heic" || ext == ".heif" {
 			url = fmt.Sprintf("%s&format=%s", url, "heic")
 		}
 
@@ -169,10 +170,20 @@ func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte
 			if err != nil {
 				return nil, fmt.Errorf("error reading response body: %v", err)
 			}
+			profile, profileErr := readSourceICCProfile(path)
+			if profileErr == nil && len(profile) > 0 && !jpegHasICCProfile(file) {
+				file, err = addJPEGICCProfile(file, profile)
+				if err != nil {
+					return nil, fmt.Errorf("error preserving source image color profile: %v", err)
+				}
+			}
 
 			img, err := imaging.Decode(bytes.NewReader(file))
 			if err != nil {
 				return nil, fmt.Errorf("error decoding image from resize service: %v", err)
+			}
+			if len(profile) > 0 {
+				img = profiledImage{Image: img, profile: profile}
 			}
 
 			if save {
