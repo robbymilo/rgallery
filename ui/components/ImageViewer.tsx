@@ -182,7 +182,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ media, previous, next, onNext
         width: '100%',
         height: '75vh',
         position: 'relative',
-        touchAction: 'none',
+        touchAction: 'pan-y',
       };
 
   // Clipping must not create a scroll container: focusing controls after a
