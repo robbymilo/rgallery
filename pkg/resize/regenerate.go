@@ -1,12 +1,39 @@
 package resize
 
 import (
+	"fmt"
 	"path/filepath"
 	"sync"
 
 	"github.com/robbymilo/rgallery/pkg/config"
+	"github.com/robbymilo/rgallery/pkg/queries"
 	"github.com/robbymilo/rgallery/pkg/sizes"
 )
+
+// RegenerateThumbnails regenerates every configured thumbnail size for media IDs.
+func RegenerateThumbnails(ids []uint32, c Conf) error {
+	for _, id := range ids {
+		media, err := queries.GetSingleMediaItem(id, c)
+		if err != nil {
+			return fmt.Errorf("getting media ID %d: %w", id, err)
+		}
+		if media.Path == "" {
+			return fmt.Errorf("media ID %d was not found in the database", id)
+		}
+
+		regenConf := c
+		regenConf.PreGenerateThumb = true
+		count, err := HandleResize(true, media, regenConf)
+		if err != nil {
+			return fmt.Errorf("resizing media ID %d: %w", id, err)
+		}
+		if count == 0 {
+			return fmt.Errorf("media ID %d has no valid thumbnail sizes", id)
+		}
+		c.Logger.Info("regenerated thumbnails", "id", id, "path", media.Path)
+	}
+	return nil
+}
 
 // HandleResize coordinates the parallel (go routine) generation of all non-existing thumbnails.
 func HandleResize(regenThumb bool, media Media, c Conf) (int, error) {

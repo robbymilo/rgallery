@@ -19,6 +19,7 @@ DESCRIPTION:
    The timeline for your photo and video library.
 
 COMMANDS:
+   resize-thumbnails  Regenerate thumbnails for one or more media IDs (hashes).
    scan     Scan the media directory for new, modified, or delete media items.
    users    Options for user tasks
    help, h  Shows a list of commands or help for one command

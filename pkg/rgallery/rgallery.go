@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/robbymilo/rgallery/pkg/config"
 	"github.com/robbymilo/rgallery/pkg/database"
 	"github.com/robbymilo/rgallery/pkg/queries"
+	"github.com/robbymilo/rgallery/pkg/resize"
 	"github.com/robbymilo/rgallery/pkg/scanner"
 	"github.com/robbymilo/rgallery/pkg/types"
 	"github.com/robbymilo/rgallery/pkg/users"
@@ -178,6 +181,39 @@ func SetupApp(Commit, Tag string) {
 			return nil
 		},
 		Commands: []*cli.Command{
+			{
+				Name:      "resize-thumbnails",
+				Usage:     "Regenerate thumbnails for one or more media IDs (hashes).",
+				ArgsUsage: "ID [ID ...]",
+				Flags:     flags,
+				Action: func(cCtx *cli.Context) error {
+					c := config.GetConf(*cCtx, Commit, Tag)
+					if cCtx.NArg() == 0 {
+						return cli.Exit("provide at least one media ID", 2)
+					}
+
+					var ids []string
+					for _, arg := range cCtx.Args().Slice() {
+						for _, id := range strings.Split(arg, ",") {
+							id = strings.TrimSpace(id)
+							if id == "" {
+								return cli.Exit("media IDs must be non-empty decimal hashes", 2)
+							}
+							ids = append(ids, id)
+						}
+					}
+
+					mediaIDs := make([]uint32, 0, len(ids))
+					for _, id := range ids {
+						hash, err := strconv.ParseUint(id, 10, 32)
+						if err != nil {
+							return cli.Exit(fmt.Sprintf("invalid media ID %q: expected a decimal hash", id), 2)
+						}
+						mediaIDs = append(mediaIDs, uint32(hash))
+					}
+					return resize.RegenerateThumbnails(mediaIDs, c)
+				},
+			},
 			{
 				Name:  "scan",
 				Usage: "Scan the media directory for new, modified, or delete media items.",
