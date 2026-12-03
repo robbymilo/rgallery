@@ -13,7 +13,9 @@ func TestMemoriesIncludesStartAndExcludesEnd(t *testing.T) {
 	c := mediaFixture(t)
 	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() {
+		require.NoError(t, db.Close())
+	})
 	_, err = db.Exec(`UPDATE media SET subject = '[]', date = CASE hash
 		WHEN 1 THEN '2025-01-01T08:00:00.000Z'
 		WHEN 2 THEN '2025-01-02T07:59:59.999Z'

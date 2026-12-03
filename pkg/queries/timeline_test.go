@@ -53,7 +53,9 @@ func TestTimelineBucketsGroupByMonth(t *testing.T) {
 	c := mediaFixture(t)
 	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() {
+		require.NoError(t, db.Close())
+	})
 	_, err = db.Exec("UPDATE media SET date = '2025-01-01T08:00:00.000Z' WHERE hash = 3")
 	require.NoError(t, err)
 
@@ -79,7 +81,9 @@ func TestTimelineCountsEachMediaOnceForSubjectFilter(t *testing.T) {
 	c := mediaFixture(t)
 	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() {
+		require.NoError(t, db.Close())
+	})
 	_, err = db.Exec("INSERT INTO tags(id, key, value) VALUES (10, 'idaho', 'Idaho')")
 	require.NoError(t, err)
 	_, err = db.Exec("INSERT INTO images_tags(image_id, tag_id) VALUES (1, 10), (1, 10), (2, 10)")

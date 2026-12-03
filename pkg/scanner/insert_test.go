@@ -26,7 +26,9 @@ func TestInsertMediaItemStoresCaptureInstantInUTC(t *testing.T) {
 
 	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() {
+		require.NoError(t, db.Close())
+	})
 	var stored string
 	require.NoError(t, db.QueryRow("SELECT date FROM media WHERE hash = 1").Scan(&stored))
 	require.Equal(t, "2025-01-02T04:30:00.123Z", stored)

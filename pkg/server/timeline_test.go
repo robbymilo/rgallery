@@ -22,7 +22,9 @@ func TestTimelineBucketUsesLocalMonthBoundaries(t *testing.T) {
 	database.CreateDB(c)
 	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() {
+		require.NoError(t, db.Close())
+	})
 	_, err = db.Exec(`INSERT INTO media(hash, date, rating) VALUES
 		(1, '2025-01-01T07:59:59.999Z', 0),
 		(2, '2025-01-01T08:00:00.000Z', 0),
