@@ -17,7 +17,6 @@ import (
 	"github.com/robbymilo/rgallery/pkg/geo"
 	"github.com/robbymilo/rgallery/pkg/queries"
 	"github.com/robbymilo/rgallery/pkg/resize"
-	"github.com/robbymilo/rgallery/pkg/sizes"
 	"github.com/robbymilo/rgallery/pkg/types"
 )
 
@@ -364,7 +363,7 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 			errorsStatus = fmt.Sprintf("%d items with errors occurred during scan.", len(scanErrors))
 		}
 
-		status = fmt.Sprintf("Scan complete. %d media items scanned in %s. %s %s", total, time.Since(start).Truncate(time.Second).String(), unsupportedStatus, errorsStatus)
+		status = fmt.Sprintf("Scan complete. %d media items scanned, %d thumbnails generated in %s. %s %s", total, metrics.snapshot().ThumbnailCount, time.Since(start).Truncate(time.Second).String(), unsupportedStatus, errorsStatus)
 
 	}
 
@@ -379,8 +378,13 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 }
 
 type missingThumb struct {
-	Size  int
+	Sizes []int
 	Media Media
+}
+
+type thumbResult struct {
+	Err   error
+	Count int
 }
 
 // ThumbScan checks all media items for missing thumbnails and generates any missing ones.
@@ -412,6 +416,7 @@ func ThumbScan(c Conf) (string, error) {
 		}
 
 		var totalItems int
+		var missingCount int
 		var missingItems []missingThumb
 
 		for _, item := range items {
@@ -427,32 +432,22 @@ func ThumbScan(c Conf) (string, error) {
 				return "thumbscan canceled", nil
 			}
 
-			// build a map of sizes for the thumbnail
-			var s []int
-			final := false
-
-			for _, size := range sizes.GetSizes() {
-				if size <= item.Width {
-
-					s = append(s, size)
-
-				} else if !final {
-
-					final = true
-					s = append(s, item.Width)
-
-				}
-			}
+			s := resize.ThumbnailSizes(item)
 
 			if len(s) > 0 {
+				missing := make([]int, 0, len(s))
 				for _, size := range s {
 					thumbPath := filepath.Join(config.CachePath(c), strconv.Itoa(size), strconv.Itoa(int(item.Hash))+".jpg")
 
 					if _, err := os.Stat(thumbPath); errors.Is(err, os.ErrNotExist) {
-						missingItems = append(missingItems, missingThumb{Size: int(size), Media: item})
+						missing = append(missing, int(size))
 					}
 
 					totalItems++
+				}
+				if len(missing) > 0 {
+					missingItems = append(missingItems, missingThumb{Sizes: missing, Media: item})
+					missingCount += len(missing)
 				}
 			}
 		}
@@ -464,45 +459,60 @@ func ThumbScan(c Conf) (string, error) {
 		}
 
 		var totalErrors int
-		for idx, missing := range missingItems {
-			// periodically notify progress so clients receive updates
-			if idx%10 == 0 {
-				if err := queries.Notify(c, fmt.Sprintf("Generating thumbnails: %d/%d", idx, len(missingItems)), "scanning"); err != nil {
-					c.Logger.Warn("Notify error", "err", err)
-				}
-			}
-			// check for cancellation
-			if isCanceled() {
-				c.Logger.Info("thumbscan canceled by user")
-				if err := queries.Notify(c, "Thumbscan canceled.", "canceled"); err != nil {
-					c.Logger.Warn("Notify error", "err", err)
-				}
-				SetScanInProgress(false)
-				resetCancelChan(nil)
-				return "thumbscan canceled", nil
-			}
-
-			var wg sync.WaitGroup
-			errChan := make(chan error, 1)
-
+		workers := resize.ThumbnailWorkerCount()
+		jobs := make(chan missingThumb)
+		results := make(chan thumbResult, len(missingItems))
+		var wg sync.WaitGroup
+		for i := 0; i < workers; i++ {
 			wg.Add(1)
-			go resize.AddImageThumb(missing.Media, missing.Size, c, &wg, errChan)
-
 			go func() {
-				wg.Wait()
-				c.Logger.Info("Thumbnail generated for " + missing.Media.Path + " with size " + strconv.Itoa(missing.Size))
-				close(errChan)
-			}()
-
-			for err := range errChan {
-				if err != nil {
-					c.Logger.Error("error generating thumbnail", "error", err)
-					totalErrors++
+				defer wg.Done()
+				for missing := range jobs {
+					if isCanceled() {
+						results <- thumbResult{Count: len(missing.Sizes)}
+						continue
+					}
+					path := filepath.Join(config.MediaPath(c), missing.Media.Path)
+					_, err := resize.GenerateThumbs(path, missing.Media, missing.Sizes, c)
+					if err != nil {
+						c.Logger.Error("error generating thumbnails", "path", missing.Media.Path, "error", err)
+					}
+					results <- thumbResult{Err: err, Count: len(missing.Sizes)}
 				}
+			}()
+		}
+		go func() {
+			for _, missing := range missingItems {
+				jobs <- missing
+			}
+			close(jobs)
+			wg.Wait()
+			close(results)
+		}()
+
+		completed := 0
+		for result := range results {
+			completed += result.Count
+			if completed%10 == 0 || completed == 1 {
+				if err := queries.Notify(c, fmt.Sprintf("Generating thumbnails: %d/%d", completed, missingCount), "scanning"); err != nil {
+					c.Logger.Warn("Notify error", "err", err)
+				}
+			}
+			if result.Err != nil {
+				totalErrors++
 			}
 		}
+		if isCanceled() {
+			c.Logger.Info("thumbscan canceled by user")
+			if err := queries.Notify(c, "Thumbscan canceled.", "canceled"); err != nil {
+				c.Logger.Warn("Notify error", "err", err)
+			}
+			SetScanInProgress(false)
+			resetCancelChan(nil)
+			return "thumbscan canceled", nil
+		}
 
-		status = fmt.Sprintf("Scan complete. %d thumbnails checked in %s. %d missing. %d errors occurred.", totalItems, time.Since(start).Truncate(time.Second).String(), len(missingItems), totalErrors)
+		status = fmt.Sprintf("Scan complete. %d thumbnails checked in %s. %d missing. %d errors occurred.", totalItems, time.Since(start).Truncate(time.Second).String(), missingCount, totalErrors)
 		c.Logger.Info(status)
 		time.Sleep(100 * time.Millisecond) // needed for long polling
 		if err := queries.Notify(c, status, "complete"); err != nil {
@@ -528,7 +538,7 @@ func mediaModified(media Media, file os.FileInfo, c Conf) bool {
 		return false
 	}
 
-	return !media.Modified.Equal(file.ModTime())
+	return media.Modified.UTC().Format("2006-01-02T15:04:05") != file.ModTime().UTC().Format("2006-01-02T15:04:05")
 }
 
 func isImage(path string) bool {

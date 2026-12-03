@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"io"
 	"os"
 	"os/exec"
@@ -80,6 +81,54 @@ func GenerateSingleThumb(path string, media Media, size int, c Conf) ([]byte, er
 	return file, err
 }
 
+// RenderThumbnail renders one thumbnail without writing it to the thumbnail
+// cache. It is used when pixels are needed but no cache artifact should be
+// created.
+func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte, error) {
+	validSize, err := sizes.ValidThumbSize(size, media.Width)
+	if err != nil {
+		return nil, err
+	}
+	if !validSize {
+		return nil, fmt.Errorf("thumb request is out of range")
+	}
+	if c.ResizeService != "" {
+		return getThumbFromResizeService(media, size, c, false)
+	}
+
+	var img image.Image
+	switch media.Type {
+	case "video":
+		frame, frameErr := CreateVideoThumb(path)
+		if frameErr != nil {
+			return nil, frameErr
+		}
+		img, err = imaging.Decode(frame)
+	case "image":
+		path, pathErr := saveTempHeic(path)
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		img, err = imaging.Open(path, imaging.AutoOrientation(true))
+	default:
+		return nil, fmt.Errorf("file is not a video or image")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("error decoding original media: %v", err)
+	}
+
+	img = imaging.Resize(img, size, 0, imaging.Lanczos)
+	quality := c.Quality
+	if quality < 1 || quality > 100 {
+		quality = 75
+	}
+	var output bytes.Buffer
+	if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
+
 // CreateSaveImageThumb opens the original file for image media types.
 func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, error) {
 	var file []byte
@@ -125,7 +174,7 @@ func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, e
 		}
 
 		// load saved file
-		file, err = os.ReadFile(filepath.Join(config.CachePath(c), fmt.Sprint(size), fmt.Sprint(media.Hash)+".jpg"))
+		file, err = os.ReadFile(CreateThumbFilePath(media.Hash, size, c))
 		if err != nil {
 			return nil, fmt.Errorf("error loading generated thumb: %v", err)
 		}
@@ -223,8 +272,10 @@ func imageToThumb(img image.Image, media Media, size int, c Conf) error {
 		return fmt.Errorf("error making cache dir: %v", err)
 	}
 
-	// save the image
-	err = imaging.Save(img, filepath.Join(dir, fmt.Sprint(media.Hash)+".jpg"), imaging.JPEGQuality(c.Quality))
+	// Save to a temporary file in the destination directory, then rename it
+	// into place. A scanner interruption must not leave a valid-looking but
+	// truncated thumbnail behind.
+	err = saveImageAtomically(img, filepath.Join(dir, fmt.Sprint(media.Hash)+".jpg"), c)
 	if err != nil {
 		return fmt.Errorf("error saving resized image: %v", err)
 	}
@@ -242,11 +293,38 @@ func SaveImageToDisk(path string, image image.Image, c Conf) error {
 		return fmt.Errorf("error making dir: %v", err)
 	}
 
-	// save the image to disk
-	err = imaging.Save(image, filepath.Join(path), imaging.JPEGQuality(c.Quality))
+	// save the image to disk atomically
+	err = saveImageAtomically(image, filepath.Join(path), c)
 	if err != nil {
 		return fmt.Errorf("failed to save thumbnail: %v", err)
 	}
+	return nil
+}
+
+func saveImageAtomically(img image.Image, path string, c Conf) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".rgallery-thumb-*.jpg")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	keep := false
+	defer func() {
+		_ = tmp.Close()
+		if !keep {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if err := imaging.Save(img, tmpPath, imaging.JPEGQuality(c.Quality)); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	keep = true
 	return nil
 }
 

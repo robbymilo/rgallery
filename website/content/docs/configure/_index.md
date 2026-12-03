@@ -33,7 +33,7 @@ GLOBAL OPTIONS:
    --config value                Location of the config yaml file. Only needed if using lens aliases. (default: "./config/config.yml")
    --quality value               Thumbnail resize quality. (default: 60)
    --transcode-resolution value  Resolution of transcoded videos. Defaults to 720p. For 1080p, set to 1920, for 4k set to 3840, for 8k set to 7680. Higher resolutions use more CPU and disk space. (default: 1280)
-   --pregenerate-thumbs          Generate thumbnails and video transcode files during scan. Caution - may cause high server load if set to false. (default: true)
+   --pregenerate-thumbs          Generate thumbnails and video transcode files during scan. When disabled, no thumbnail artifacts are written during scanning; requests can still render thumbnails on demand. (default: true)
    --resize_service value        URL for resize service. [$RGALLERY_RESIZE_SERVICE]
    --location-service value      URL for reverse geocode service. [$RGALLERY_LOCATION_SERVICE]
    --location-dataset value      Dataset for reverse geocode lookup. Ex: Countries10, Countries110, Provinces10. Countries10 uses the least amount of memory, and Provinces10 the most. (default: "Provinces10")

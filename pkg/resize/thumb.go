@@ -64,6 +64,18 @@ func HandleThumb(hash uint32, size int, c Conf) ([]byte, error) {
 	})
 }
 
+// RenderThumbnail renders a requested thumbnail without reading or writing a
+// thumbnail cache artifact.
+func RenderThumbnail(hash uint32, size int, c Conf) ([]byte, error) {
+	return SafeImageOperation(func() ([]byte, error) {
+		media, err := queries.GetSingleMediaItem(hash, c)
+		if err != nil {
+			return nil, fmt.Errorf("error getting media item: %v", err)
+		}
+		return RenderThumbnailFromPath(CreateOriginalFilePath(media.Path, c), media, size, c)
+	})
+}
+
 // CreateThumbFromDisk checks for an existing thumbnail in the cache directory. If it does not exist, a new thumbnail is created and saved.
 func CreateThumbFromDisk(hash uint32, size int, c Conf) ([]byte, error) {
 	var file []byte
@@ -95,6 +107,10 @@ func CreateThumbFromDisk(hash uint32, size int, c Conf) ([]byte, error) {
 
 // GetThumbFromResizeService requests a thumbnail from the resize service, serves the response, and then saves it to disk.
 func GetThumbFromResizeService(media Media, size int, c Conf) ([]byte, error) {
+	return getThumbFromResizeService(media, size, c, true)
+}
+
+func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte, error) {
 	var err error
 	var file []byte
 
@@ -159,9 +175,11 @@ func GetThumbFromResizeService(media Media, size int, c Conf) ([]byte, error) {
 				return nil, fmt.Errorf("error decoding image from resize service: %v", err)
 			}
 
-			err = SaveImageToDisk(filepath.Join(config.CachePath(c), fmt.Sprint(size), fmt.Sprint(media.Hash)+".jpg"), img, c)
-			if err != nil {
-				return nil, fmt.Errorf("error saving image from resize service: %v", err)
+			if save {
+				err = SaveImageToDisk(filepath.Join(config.CachePath(c), fmt.Sprint(size), fmt.Sprint(media.Hash)+".jpg"), img, c)
+				if err != nil {
+					return nil, fmt.Errorf("error saving image from resize service: %v", err)
+				}
 			}
 		} else {
 			responseBodyBytes, readErr := io.ReadAll(res.Body)

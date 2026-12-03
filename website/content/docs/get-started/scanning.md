@@ -6,7 +6,7 @@ weight: 200
 
 # Scanning and importing media
 
-When rgallery is run for the first time, a default scan is started. During a default scan, the media directory is walked recursively, and media files are read and persisted, and thumbnails and video transcode files are generated.
+When rgallery is run for the first time, a default scan is started. During a default scan, the media directory is walked recursively, and media files are read and persisted. If `--pregenerate-thumbs` is enabled, thumbnails and video transcode files are generated during the scan, otherwise no thumbnail artifacts are generated and the scan reports zero generated thumbnails.
 
 ## Supported extensions
 
