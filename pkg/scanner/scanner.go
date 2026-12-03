@@ -538,7 +538,8 @@ func mediaModified(media Media, file os.FileInfo, c Conf) bool {
 		return false
 	}
 
-	return !media.Modified.Equal(file.ModTime())
+	modTime := file.ModTime()
+	return !media.Modified.Equal(modTime) && !media.Modified.Equal(modTime.Truncate(time.Millisecond))
 }
 
 func isImage(path string) bool {
