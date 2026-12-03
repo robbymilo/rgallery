@@ -2,12 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi"
 	"github.com/robbymilo/rgallery/pkg/geo"
@@ -18,18 +16,6 @@ import (
 type Conf = types.Conf
 
 func main() {
-	var tz string
-	tz = os.Getenv("TZ")
-	if tz == "" {
-		tz = "UTC"
-	}
-
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		log.Fatal("error getting timezone:", err)
-	}
-	time.Local = loc
-
 	var c = Conf{
 		LocationDataset: "Provinces10",
 		Logger:          slog.New(slog.NewTextHandler(os.Stdout, nil)),

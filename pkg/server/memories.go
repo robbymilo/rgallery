@@ -1,9 +1,7 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
-	"time"
 
 	cache "github.com/patrickmn/go-cache"
 	"github.com/robbymilo/rgallery/pkg/queries"
@@ -25,32 +23,25 @@ func ServeMemories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	day := time.Now().Format("2006-01-02")
-	if params.Date != "" {
-		// verify YYYY-MM-DD format
-		parsedDate, err := time.Parse("2006-01-02", params.Date)
-		if err != nil {
-			c.Logger.Error("error parsing date, using today instead", "error", err)
-		}
-		day = parsedDate.Format("2006-01-02")
-	}
-
 	memories := Memories{}
-	var err error
 
 	if c.Memories {
-		memories, err = queries.GetMemories(day, c)
+		var err error
+		day := cacheContext["day"].(string)
+		memories, err = queries.GetMemories(day, params.Timezone, c)
 		if err != nil {
 			c.Logger.Error("error getting memories", "error", err)
+			if err := render.RenderJson(w, r, Memories{}); err != nil {
+				c.Logger.Error("error rendering memories", "error", err)
+			}
+			return
 		}
 	}
 
-	err = render.RenderJson(w, r, memories)
-	if err != nil {
+	if err := render.RenderJson(w, r, memories); err != nil {
 		c.Logger.Error("error rendering memories", "error", err)
+		return
 	}
 
-	cacheKey := fmt.Sprint(r.URL) + day
-	cacheHandle.Set(cacheKey, memories, cache.NoExpiration)
-
+	cacheHandle.Set(cacheContext["key"].(string), memories, cache.NoExpiration)
 }

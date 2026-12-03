@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/robbymilo/rgallery/pkg/database"
 	"github.com/robbymilo/rgallery/pkg/sizes"
 	"zombiezen.com/go/sqlite"
 )
@@ -59,7 +60,7 @@ func parseMediaRows(stmt *sqlite.Stmt, c Conf) ([]Media, error) {
 		media.Subject = subjectsJSON
 
 		dateStr := stmt.ColumnText(7)
-		date, err := time.Parse("2006-01-02T15:04:05.000Z", dateStr)
+		date, err := time.Parse(database.MediaDateLayout, dateStr)
 		if err != nil {
 			return nil, fmt.Errorf("error parsing date column: %v", err)
 		}
@@ -83,7 +84,7 @@ func parseMediaRows(stmt *sqlite.Stmt, c Conf) ([]Media, error) {
 // parseMediaRow takes a single SQL row and returns a media item.
 func parseMediaRow(r DatabaseMedia) (Media, error) {
 	var t time.Time
-	t, err := time.Parse("2006-01-02T15:04:05.000Z", r.Date)
+	t, err := time.Parse(database.MediaDateLayout, r.Date)
 	if err != nil {
 		return Media{}, fmt.Errorf("error parsing date for media item: %v", err)
 	}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import ChevronRight from '../svg/chevron-right.svg?react';
 import Close from '../svg/close.svg?react';
 import { Memory } from '../types';
+import { formatCalendarDate } from '../lib/dates';
 
 interface MemoriesWidgetProps {
   memories: Memory[];
@@ -14,7 +15,7 @@ const MemoriesWidget: React.FC<MemoriesWidgetProps> = ({ memories }) => {
   const [isDismissed, setIsDismissed] = useState(true);
 
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatCalendarDate(new Date());
     const lastDismissedDate = localStorage.getItem('rgallery_memories_dismissed_date');
 
     if (lastDismissedDate === today) {
@@ -41,7 +42,7 @@ const MemoriesWidget: React.FC<MemoriesWidgetProps> = ({ memories }) => {
 
   const handleDismiss = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatCalendarDate(new Date());
     localStorage.setItem('rgallery_memories_dismissed_date', today);
     setIsVisible(false);
     setIsDismissed(true);

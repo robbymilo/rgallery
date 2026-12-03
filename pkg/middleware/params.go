@@ -135,6 +135,7 @@ func Params(c Conf) func(http.Handler) http.Handler {
 				Software:      software,
 				FocalLength35: focallength35,
 				Date:          date,
+				Timezone:      r.URL.Query().Get("timezone"),
 			}
 
 			ctx := context.WithValue(r.Context(), ParamsKey{}, params)

@@ -8,6 +8,9 @@ import ArrowLeft from '../svg/arrow-left.svg?react';
 import ArrowRight from '../svg/arrow-right.svg?react';
 import Loading from '../components/Loading';
 import Error from '../components/Error';
+import { addCalendarDays, formatCalendarDate, validCalendarDate } from '../lib/dates';
+
+const getDateFromUrl = () => validCalendarDate(new URLSearchParams(window.location.search).get('date'));
 
 const MemoryCard: React.FC<{ memory: Memory }> = ({ memory }) => {
   const displayItems = memory.media.slice(0, 4);
@@ -99,13 +102,7 @@ const Memories: React.FC = () => {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  const getDateFromUrl = () => {
-    const search = window.location.search;
-    const params = new URLSearchParams(search);
-    return params.get('date') ?? undefined;
-  };
-
-  const [currentDate, setCurrentDate] = useState<string | undefined>(getDateFromUrl());
+  const [currentDate, setCurrentDate] = useState(getDateFromUrl);
 
   useEffect(() => {
     let mounted = true;
@@ -146,8 +143,7 @@ const Memories: React.FC = () => {
   // listen for browser navigation (back/forward)
   useEffect(() => {
     const onPopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      setCurrentDate(params.get('date') ?? undefined);
+      setCurrentDate(getDateFromUrl());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -166,27 +162,6 @@ const Memories: React.FC = () => {
     setCurrentDate(date);
   };
 
-  const getAdjacentDate = (date: string | undefined, diff: number) => {
-    let baseDate: Date;
-    if (date) {
-      baseDate = new Date(date);
-      if (isNaN(baseDate.getTime())) baseDate = new Date();
-    } else {
-      baseDate = new Date();
-    }
-    baseDate.setDate(baseDate.getDate() + diff);
-    return baseDate.toISOString().slice(0, 10);
-  };
-
-  // Helper to check if a date is in the future (after today)
-  const isFutureDate = (dateStr: string) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const d = new Date(dateStr);
-    d.setHours(0, 0, 0, 0);
-    return d > today;
-  };
-
   if (loading) {
     return <Loading />;
   }
@@ -194,6 +169,10 @@ const Memories: React.FC = () => {
   if (error) {
     return <Error error={error} />;
   }
+
+  const today = formatCalendarDate(new Date());
+  const previousDate = addCalendarDays(currentDate ?? today, -1);
+  const nextDate = addCalendarDays(currentDate ?? today, 1);
 
   return (
     <div className="mx-auto w-[90vw] flex-1 py-8 md:w-[80vw]">
@@ -203,17 +182,17 @@ const Memories: React.FC = () => {
           <div className="mt-4 flex gap-4">
             <button
               className="bg-primary-50 text-primary-600 hover:bg-primary-100 dark:bg-primary-500/10 dark:text-primary-400 dark:hover:bg-primary-500/20 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors"
-              onClick={() => goToDate(getAdjacentDate(currentDate, -1))}
+              onClick={() => goToDate(previousDate)}
             >
               <ArrowLeft className="mr-2 h-5 w-5" />
-              {getAdjacentDate(currentDate, -1)}
+              {previousDate}
             </button>
             <button
               className="bg-primary-50 text-primary-600 hover:bg-primary-100 dark:bg-primary-500/10 dark:text-primary-400 dark:hover:bg-primary-500/20 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              onClick={() => goToDate(getAdjacentDate(currentDate, 1))}
-              disabled={isFutureDate(getAdjacentDate(currentDate, 1))}
+              onClick={() => goToDate(nextDate)}
+              disabled={nextDate > today}
             >
-              {getAdjacentDate(currentDate, 1)}
+              {nextDate}
               <ArrowRight className="ml-2 h-5 w-5" />
             </button>
           </div>

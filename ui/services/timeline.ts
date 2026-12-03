@@ -1,4 +1,5 @@
 import { TimelineResponse, TimelineFilters, TimelineBucket } from '../types';
+import { browserTimezone } from '../lib/dates';
 
 export const fetchPhotos = async (
   cursorOffsetStr: string | null,
@@ -6,6 +7,7 @@ export const fetchPhotos = async (
   signal?: AbortSignal
 ): Promise<TimelineResponse> => {
   const url = new URL('/api/timeline', window.location.origin);
+  url.searchParams.set('timezone', browserTimezone());
 
   console.log('[timeline] Fetching photos with cursor:', cursorOffsetStr, 'filters:', filters);
 
@@ -42,6 +44,7 @@ export const fetchPhotos = async (
 
 export const fetchTimelineBuckets = async (filters?: TimelineFilters): Promise<TimelineBucket[]> => {
   const url = new URL('/api/timeline/buckets', window.location.origin);
+  url.searchParams.set('timezone', browserTimezone());
   if (filters) {
     Object.entries(filters).forEach(([key, value]) => {
       if (value !== undefined && value !== null) url.searchParams.set(key, value.toString());
@@ -59,6 +62,7 @@ export const fetchTimelineBucket = async (
   cursor?: string
 ): Promise<TimelineResponse> => {
   const url = new URL('/api/timeline/bucket', window.location.origin);
+  url.searchParams.set('timezone', browserTimezone());
   url.searchParams.set('month', month);
   if (cursor) url.searchParams.set('cursor', cursor);
   if (filters) {

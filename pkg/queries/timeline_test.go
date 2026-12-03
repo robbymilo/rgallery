@@ -29,21 +29,21 @@ func mediaFixture(t *testing.T) types.Conf {
 	return c
 }
 
-func TestTimelineKeepsTimestampCollisionsAcrossPages(t *testing.T) {
+func TestTimelineKeepsMediaRowsWithTimestampCollisionsAcrossPages(t *testing.T) {
 	c := mediaFixture(t)
 	for _, direction := range []string{"asc", "desc"} {
 		t.Run(direction, func(t *testing.T) {
 			result, err := queries.GetTimeline(&types.FilterParams{OrderBy: "date", Direction: direction, PageSize: 1}, c)
 			require.NoError(t, err)
-			assert.Equal(t, 1, result.Meta.Total)
+			assert.Equal(t, 3, result.Meta.Total)
 			require.Len(t, result.Photos, 1)
 			require.Len(t, result.Timeline, 1)
-			assert.Equal(t, 1, result.Timeline[0].Count)
+			assert.Equal(t, 3, result.Timeline[0].Count)
 
 			next, err := queries.GetTimeline(&types.FilterParams{OrderBy: "date", Direction: direction, PageSize: 1, Cursor: 1}, c)
 			require.NoError(t, err)
-			assert.Equal(t, 1, next.Meta.Total)
-			assert.Empty(t, next.Photos)
+			assert.Equal(t, 3, next.Meta.Total)
+			require.Len(t, next.Photos, 1)
 			assert.Empty(t, next.Timeline)
 		})
 	}
@@ -51,11 +51,15 @@ func TestTimelineKeepsTimestampCollisionsAcrossPages(t *testing.T) {
 
 func TestTimelineBucketsGroupByMonth(t *testing.T) {
 	c := mediaFixture(t)
-	result, err := queries.GetTimelineBuckets(&types.FilterParams{OrderBy: "date", Direction: "desc"}, c)
+	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
 	require.NoError(t, err)
-	require.Len(t, result, 1)
-	assert.Equal(t, "2025-01", result[0].Date)
-	assert.Equal(t, 1, result[0].Count)
+	defer db.Close()
+	_, err = db.Exec("UPDATE media SET date = '2025-01-01T08:00:00.000Z' WHERE hash = 3")
+	require.NoError(t, err)
+
+	result, err := queries.GetTimelineBuckets(&types.FilterParams{Timezone: "America/Los_Angeles"}, c)
+	require.NoError(t, err)
+	assert.Equal(t, []queries.TimelineBucket{{Date: "2025-01", Count: 1}, {Date: "2024-12", Count: 2}}, result)
 }
 
 func TestSearchTreatsOperatorsAndPunctuationLiterally(t *testing.T) {
@@ -65,8 +69,27 @@ func TestSearchTreatsOperatorsAndPunctuationLiterally(t *testing.T) {
 			result, err := queries.GetTimeline(&types.FilterParams{Term: term, OrderBy: "date", Direction: "desc"}, c)
 			require.NoError(t, err)
 			if term == "NOT" || term == "20250101-senično" {
-				assert.Equal(t, 1, result.Meta.Total)
+				assert.Equal(t, 3, result.Meta.Total)
 			}
 		})
 	}
+}
+
+func TestTimelineCountsEachMediaOnceForSubjectFilter(t *testing.T) {
+	c := mediaFixture(t)
+	db, err := sql.Open("sqlite", database.NewSqlConnectionString(c))
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Exec("INSERT INTO tags(id, key, value) VALUES (10, 'idaho', 'Idaho')")
+	require.NoError(t, err)
+	_, err = db.Exec("INSERT INTO images_tags(image_id, tag_id) VALUES (1, 10), (1, 10), (2, 10)")
+	require.NoError(t, err)
+
+	result, err := queries.GetTimeline(&types.FilterParams{OrderBy: "date", Direction: "asc", Subject: "idaho"}, c)
+	require.NoError(t, err)
+	require.Equal(t, 2, result.Meta.Total)
+	require.Equal(t, []queries.TimelineItem{{Date: "2025-01-01", Count: 2}}, result.Timeline)
+	require.Len(t, result.Photos, 2)
+	assert.Equal(t, uint32(1), result.Photos[0].Id)
+	assert.Equal(t, uint32(2), result.Photos[1].Id)
 }

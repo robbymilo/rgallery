@@ -1,7 +1,9 @@
 import { Memory } from '../types';
+import { browserTimezone } from '../lib/dates';
 
 export async function getMemories(date?: string): Promise<Memory[]> {
   const url = new URL('/api/memories', window.location.origin);
+  url.searchParams.set('timezone', browserTimezone());
   if (date) {
     url.searchParams.append('date', date);
   }
