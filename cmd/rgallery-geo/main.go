@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,17 +12,37 @@ import (
 	"github.com/robbymilo/rgallery/pkg/geo"
 	"github.com/robbymilo/rgallery/pkg/middleware"
 	"github.com/robbymilo/rgallery/pkg/types"
+	cli "github.com/urfave/cli/v2"
 )
 
 type Conf = types.Conf
 
 func main() {
+	app := &cli.App{
+		Name: "rgallery-geo",
+		Flags: []cli.Flag{
+			&cli.IntFlag{
+				Name:    "port",
+				Usage:   "HTTP port for the reverse geocoding service.",
+				Value:   3002,
+				EnvVars: []string{"RGALLERY_GEO_PORT"},
+			},
+		},
+		Action: func(cCtx *cli.Context) error {
+			return serve(strconv.Itoa(cCtx.Int("port")))
+		},
+	}
+	if err := app.Run(os.Args); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(port string) error {
 	var c = Conf{
 		LocationDataset: "Provinces10",
 		Logger:          slog.New(slog.NewTextHandler(os.Stdout, nil)),
 	}
 
-	port := "3002"
 	r := chi.NewRouter()
 	r.Use(middleware.Logger(c))
 
@@ -73,5 +94,5 @@ func main() {
 	if err != nil {
 		c.Logger.Error("error starting geo", "error", err)
 	}
-
+	return nil
 }

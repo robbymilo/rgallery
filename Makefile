@@ -6,6 +6,7 @@ SHA = $(shell git rev-parse HEAD)
 TAG = $(shell git describe --tags --abbrev=0)
 TZ = Europe/Stockholm
 -include $(PWD)/.env
+export RGALLERY_PORT RGALLERY_METRICS_PORT RGALLERY_RESIZE_PORT RGALLERY_GEO_PORT
 
 clean:
 	rm -rf bin
@@ -64,7 +65,7 @@ geo:
 	go run ./cmd/rgallery-geo/main.go
 
 run-all:
-	make -j 3 run resize geo RGALLERY_RESIZE_SERVICE=http://localhost:3001 RGALLERY_LOCATION_SERVICE=http://localhost:3002 TZ=$(TZ)
+	$(MAKE) -j 3 run resize geo RGALLERY_RESIZE_SERVICE=http://localhost:$(or $(RGALLERY_RESIZE_PORT),3001) RGALLERY_LOCATION_SERVICE=http://localhost:$(or $(RGALLERY_GEO_PORT),3002) TZ=$(TZ)
 
 # run make test before to get mod time correct
 run-test:
