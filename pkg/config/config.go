@@ -39,7 +39,24 @@ func GetConf(cCtx cli.Context, Commit, Tag string) Conf {
 
 	c.Logger = slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	configPath := cCtx.String("config")
+	// Each subcommand declares its own flags so they can be passed after its
+	// name. Use the closest context that supplied a value before using defaults.
+	flagContexts := make(map[string]*cli.Context)
+	for _, ctx := range cCtx.Lineage() {
+		for _, name := range ctx.LocalFlagNames() {
+			if flagContexts[name] == nil {
+				flagContexts[name] = ctx
+			}
+		}
+	}
+	flagContext := func(name string) *cli.Context {
+		if ctx := flagContexts[name]; ctx != nil {
+			return ctx
+		}
+		return &cCtx
+	}
+
+	configPath := flagContext("config").String("config")
 
 	if _, err := os.Stat(configPath); err == nil {
 		data, err := os.ReadFile(configPath)
@@ -58,21 +75,21 @@ func GetConf(cCtx cli.Context, Commit, Tag string) Conf {
 		}
 	}
 
-	c.Cache = cCtx.String("cache")
-	c.Data = cCtx.String("data")
-	c.Dev = cCtx.Bool("dev")
-	c.DisableAuth = cCtx.Bool("disable-auth")
-	c.LocationService = cCtx.String("location-service")
-	c.LocationDataset = cCtx.String("location-dataset")
-	c.IncludeOriginals = cCtx.Bool("include-originals")
-	c.Media = cCtx.String("media")
-	c.Memories = cCtx.Bool("memories")
-	c.PreGenerateThumb = cCtx.Bool("pregenerate-thumbs")
-	c.Quality = cCtx.Int("quality")
-	c.TranscodeResolution = cCtx.Int("transcode-resolution")
-	c.ResizeService = cCtx.String("resize_service")
-	c.SessionLength = cCtx.Int("session-length")
-	c.TileServer = cCtx.String("tile-server")
+	c.Cache = flagContext("cache").String("cache")
+	c.Data = flagContext("data").String("data")
+	c.Dev = flagContext("dev").Bool("dev")
+	c.DisableAuth = flagContext("disable-auth").Bool("disable-auth")
+	c.LocationService = flagContext("location-service").String("location-service")
+	c.LocationDataset = flagContext("location-dataset").String("location-dataset")
+	c.IncludeOriginals = flagContext("include-originals").Bool("include-originals")
+	c.Media = flagContext("media").String("media")
+	c.Memories = flagContext("memories").Bool("memories")
+	c.PreGenerateThumb = flagContext("pregenerate-thumbs").Bool("pregenerate-thumbs")
+	c.Quality = flagContext("quality").Int("quality")
+	c.TranscodeResolution = flagContext("transcode-resolution").Int("transcode-resolution")
+	c.ResizeService = flagContext("resize_service").String("resize_service")
+	c.SessionLength = flagContext("session-length").Int("session-length")
+	c.TileServer = flagContext("tile-server").String("tile-server")
 
 	c.Meta = Meta{
 		Commit:     Commit,

@@ -26,11 +26,15 @@ type Conf = types.Conf
 type Middleware func(http.HandlerFunc) http.HandlerFunc
 type UserCredentials = types.UserCredentials
 
-func SetupApp(Commit, Tag string) {
-	port := "3000"
-	metricsPort := "3001"
+func cliFlags(global bool) []cli.Flag {
+	envVar := func(name string) []string {
+		if global {
+			return []string{name}
+		}
+		return nil
+	}
 
-	flags := []cli.Flag{
+	return []cli.Flag{
 		&cli.BoolFlag{
 			Name:  "dev",
 			Usage: "Load assets from directory instead of embedding, allowing you to edit assets without a recompile. Disables caching of HTML and JSON responses.",
@@ -77,12 +81,12 @@ func SetupApp(Commit, Tag string) {
 		&cli.StringFlag{
 			Name:    "resize_service",
 			Usage:   "URL for resize service.",
-			EnvVars: []string{"RGALLERY_RESIZE_SERVICE"},
+			EnvVars: envVar("RGALLERY_RESIZE_SERVICE"),
 		},
 		&cli.StringFlag{
 			Name:    "location-service",
 			Usage:   "URL for reverse geocode service.",
-			EnvVars: []string{"RGALLERY_LOCATION_SERVICE"},
+			EnvVars: envVar("RGALLERY_LOCATION_SERVICE"),
 		},
 		&cli.StringFlag{
 			Name:  "location-dataset",
@@ -92,13 +96,13 @@ func SetupApp(Commit, Tag string) {
 		&cli.StringFlag{
 			Name:    "tile-server",
 			Usage:   "URL for GeoServer tiles in XYZ format, ex https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=your-api-key-here.",
-			EnvVars: []string{"RGALLERY_TILE_SERVER"},
+			EnvVars: envVar("RGALLERY_TILE_SERVER"),
 			Value:   "/api/tiles/{z}/{x}/{y}.png",
 		},
 		&cli.IntFlag{
 			Name:    "session-length",
 			Usage:   "Length of authenticated sessions in days.",
-			EnvVars: []string{"RGALLERY_SESSION_LENGTH"},
+			EnvVars: envVar("RGALLERY_SESSION_LENGTH"),
 			Value:   30,
 		},
 		&cli.BoolFlag{
@@ -112,12 +116,19 @@ func SetupApp(Commit, Tag string) {
 			Value: true,
 		},
 	}
+}
+
+func SetupApp(Commit, Tag string) {
+	port := "3000"
+	metricsPort := "3001"
+
+	flags := cliFlags(false)
 
 	app := &cli.App{
 		Name:        "rgallery",
 		Usage:       "A photo and video application.",
 		Description: "The timeline for your photo and video library.",
-		Flags:       flags,
+		Flags:       cliFlags(true),
 		Action: func(cCtx *cli.Context) error {
 			c := config.GetConf(*cCtx, Commit, Tag)
 
