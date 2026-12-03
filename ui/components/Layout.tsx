@@ -517,12 +517,22 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               </div>
               <div className="space-y-1">
                 {user?.role === 'admin' && (
-                  <Link
-                    to="/admin"
-                    className="text-charcoal-300 hover:bg-charcoal-800 block rounded-md px-3 py-2 text-base font-medium hover:text-white"
-                  >
-                    Admin
-                  </Link>
+                  <>
+                    <Link
+                      to="/admin"
+                      className="text-charcoal-300 hover:bg-charcoal-800 block rounded-md px-3 py-2 text-base font-medium hover:text-white"
+                    >
+                      Admin
+                    </Link>
+                    <button
+                      onClick={isScanInProgress ? handleCancelScan : handleScan}
+                      className="text-charcoal-300 hover:bg-charcoal-800 flex w-full items-center rounded-md px-3 py-2 text-left text-base font-medium hover:text-white"
+                      title={isScanInProgress ? 'Cancel scan' : 'Trigger scan'}
+                    >
+                      <Refresh className={`mr-3 h-4 w-4 text-primary-400 ${isScanInProgress ? 'animate-spin' : ''}`} />
+                      {isScanInProgress ? 'Cancel scan' : 'Scan'}
+                    </button>
+                  </>
                 )}
                 {/* mobile dark mode */}
                 <button onClick={toggleTheme} className="h text-charcoal-300 flex w-full px-3 py-2 text-sm">
