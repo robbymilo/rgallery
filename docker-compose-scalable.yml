@@ -15,14 +15,16 @@ services:
     # platform: linux/arm64
     platform: linux/amd64
     environment:
-      - RGALLERY_RESIZE_SERVICE=http://rgallery-resize:3001
-      - RGALLERY_LOCATION_SERVICE=http://rgallery-geo:3002
+      RGALLERY_PORT: "${RGALLERY_PORT:-3000}"
+      RGALLERY_METRICS_PORT: "${RGALLERY_METRICS_PORT:-3001}"
+      RGALLERY_RESIZE_SERVICE: "http://rgallery-resize:${RGALLERY_RESIZE_PORT:-3001}"
+      RGALLERY_LOCATION_SERVICE: "http://rgallery-geo:${RGALLERY_GEO_PORT:-3002}"
     volumes:
       - ./media:/media:ro # path to your media files
       - ./data:/data # path to the rgallery database directory
       - ./cache:/cache # path to the rgallery cache directory
     ports:
-      - 3000:3000
+      - "${RGALLERY_HOST_PORT:-3000}:${RGALLERY_PORT:-3000}"
 
   rgallery-resize:
     image: robbymilo/rgallery:resize-latest
@@ -34,8 +36,10 @@ services:
       replicas: 3
     # platform: linux/arm64
     platform: linux/amd64
+    environment:
+      RGALLERY_RESIZE_PORT: "${RGALLERY_RESIZE_PORT:-3001}"
     ports:
-      - 3001
+      - "${RGALLERY_RESIZE_PORT:-3001}"
 
   rgallery-geo:
     image: robbymilo/rgallery:geo-latest
@@ -44,5 +48,7 @@ services:
       dockerfile: cmd/rgallery-geo/Dockerfile
     # platform: linux/arm64
     platform: linux/amd64
+    environment:
+      RGALLERY_GEO_PORT: "${RGALLERY_GEO_PORT:-3002}"
     ports:
-      - 3002
+      - "${RGALLERY_GEO_PORT:-3002}"

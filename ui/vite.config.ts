@@ -6,32 +6,33 @@ import svgr from 'vite-plugin-svgr';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
+  const backend = `localhost:${env.RGALLERY_PORT || '3000'}`;
   return {
     server: {
       host: '0.0.0.0',
       proxy: {
         '/api/ws': {
-          target: 'ws://localhost:3000',
+          target: `ws://${backend}`,
           ws: true,
           changeOrigin: true,
         },
         '/api': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
         '/dist': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
         '/fonts': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
         '/favicon.ico': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
         '/static': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
         '/tiles': {
-          target: 'http://localhost:3000/',
+          target: `http://${backend}/`,
         },
       },
     },

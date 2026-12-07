@@ -25,6 +25,8 @@ COMMANDS:
    help, h  Shows a list of commands or help for one command
 
 GLOBAL OPTIONS:
+   --port value                  HTTP port for the gallery. (default: 3000) [$RGALLERY_PORT]
+   --metrics-port value          HTTP port for metrics. (default: 3001) [$RGALLERY_METRICS_PORT]
    --dev                         Load assets from directory instead of embedding, allowing you to edit assets without a recompile. Disables caching of HTML and JSON responses. (default: false)
    --disable-auth                Load rgallery without a login. (default: false)
    --media value                 Location of the media directory. (default: "./media")
