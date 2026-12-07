@@ -107,7 +107,7 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 		return nil, fmt.Errorf("thumb request is out of range")
 	}
 	if c.ResizeService != "" {
-		return getThumbFromResizeService(media, size, c, false)
+		return getThumbFromResizeService(media, size, c, false, nil)
 	}
 
 	var img image.Image
@@ -160,7 +160,9 @@ func RenderThumbnailFromPath(path string, media Media, size int, c Conf) ([]byte
 
 // CreateSaveImageThumb opens the original file for image media types.
 func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, error) {
-	var file []byte
+	if c.ResizeService != "" {
+		return saveRemoteImageThumb(path, media, size, c, nil)
+	}
 
 	originalPath := path
 	path, err := saveTempHeic(path)
@@ -177,33 +179,26 @@ func CreateSaveImageThumb(path string, media Media, size int, c Conf) ([]byte, e
 	}
 	img = withICCProfile(path, img)
 
-	// if media.Rotation != 0 {
-	// 	img = imaging.Rotate(img, media.Rotation, color.Transparent)
-	// }
+	if err := imageToThumb(img, media, size, c); err != nil {
+		return nil, fmt.Errorf("error generating thumb from image: %v", err)
+	}
 
-	// resize and save image
-	if c.ResizeService != "" {
-		file, err = GetThumbFromResizeService(media, size, c)
-		if err != nil {
-			return nil, fmt.Errorf("error getting thumb from resizer: %v", err)
-		}
-
-	} else {
-		err := imageToThumb(img, media, size, c)
-		if err != nil {
-			return nil, fmt.Errorf("error generating thumb from image: %v", err)
-		}
-
-		// load saved file
-		file, err = os.ReadFile(CreateThumbFilePath(media.Hash, size, c))
-		if err != nil {
-			return nil, fmt.Errorf("error loading generated thumb: %v", err)
-		}
-
+	file, err := os.ReadFile(CreateThumbFilePath(media.Hash, size, c))
+	if err != nil {
+		return nil, fmt.Errorf("error loading generated thumb: %v", err)
 	}
 
 	c.Logger.Info("resized image", "path", path, "size", size, "hash", media.Hash)
 
+	return file, nil
+}
+
+func saveRemoteImageThumb(path string, media Media, size int, c Conf, sourceProfile func() ([]byte, error)) ([]byte, error) {
+	file, err := getThumbFromResizeService(media, size, c, true, sourceProfile)
+	if err != nil {
+		return nil, fmt.Errorf("error getting thumb from resizer: %w", err)
+	}
+	c.Logger.Info("resized image", "path", path, "size", size, "hash", media.Hash)
 	return file, nil
 }
 
