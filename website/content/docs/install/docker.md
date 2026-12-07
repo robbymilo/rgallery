@@ -40,6 +40,8 @@ If they are unchanged the data and cache directories will be created in the curr
 
 The application will be available at [http://localhost:3000](http://localhost:3000). The default username and password are both **admin**.
 
+To open the gallery on host port 8080, use `-p 8080:3000`. To also change the container's listening port to 8080, use `-e RGALLERY_PORT=8080 -p 8080:8080`.
+
 ## Docker Compose
 
 {{< get-resource "docker-compose.yml" >}}
@@ -52,6 +54,8 @@ docker compose up -d
 
 The application will be available at [http://localhost:3000](http://localhost:3000).
 
+Set `RGALLERY_HOST_PORT` in your shell or Compose `.env` file to change the published gallery port. The examples also accept `RGALLERY_PORT` for the gallery listener inside the container and `RGALLERY_METRICS_PORT` for the metrics listener.
+
 With docker compose in scalable mode:
 
 {{< get-resource "docker-compose-scalable.yml" >}}
@@ -59,7 +63,9 @@ With docker compose in scalable mode:
 and then run:
 
 ```shell
-docker compose -d -f docker-compose-scalable.yml up --scale rgallery-resize=3
+docker compose -f docker-compose-scalable.yml up -d --scale rgallery-resize=3
 ```
 
 The application will be available at [http://localhost:3000](http://localhost:3000).
+
+The scalable Compose example also accepts `RGALLERY_RESIZE_PORT` and `RGALLERY_GEO_PORT` and uses them in the gallery's service URLs.
