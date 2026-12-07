@@ -170,7 +170,9 @@ func TestScanLifecycleCharacterization(t *testing.T) {
 	initial := mediaCount(t, c)
 
 	for _, scanType := range []string{"metadata", "deep"} {
-		require.NoError(t, scanAndCheck(t, c, scanType))
+		status, err := scanner.Scan(scanType, c, ca)
+		require.NoError(t, err)
+		require.Contains(t, status, "Added 0, modified 0, deleted 0.")
 		require.Equal(t, initial, mediaCount(t, c), "%s scan changed the media set", scanType)
 	}
 	status, err := scanner.Scan("thumb", c, ca)
@@ -180,16 +182,22 @@ func TestScanLifecycleCharacterization(t *testing.T) {
 
 	added := filepath.Join(c.Media, "misc", "phase1-added.jpg")
 	require.NoError(t, copyFile(filepath.Join(c.Media, "misc", "105-2.jpg"), added))
-	require.NoError(t, scanAndCheck(t, c, "default"))
+	status, err = scanner.Scan("default", c, ca)
+	require.NoError(t, err)
+	require.Contains(t, status, "Added 1, modified 0, deleted 0.")
 	require.Equal(t, initial+1, mediaCount(t, c), "adding a file should add one media row")
 
 	updated := filepath.Join(c.Media, "misc", "105-3.jpg")
 	require.NoError(t, os.Chtimes(updated, time.Now().Add(time.Second), time.Now().Add(time.Second)))
-	require.NoError(t, scanAndCheck(t, c, "default"))
+	status, err = scanner.Scan("default", c, ca)
+	require.NoError(t, err)
+	require.Contains(t, status, "Added 0, modified 1, deleted 0.")
 	require.Equal(t, initial+1, mediaCount(t, c), "modifying a file should not add a row")
 
 	require.NoError(t, os.Remove(added))
-	require.NoError(t, scanAndCheck(t, c, "default"))
+	status, err = scanner.Scan("default", c, ca)
+	require.NoError(t, err)
+	require.Contains(t, status, "Added 0, modified 0, deleted 1.")
 	require.Equal(t, initial, mediaCount(t, c), "deleting a file should remove its media row")
 }
 
