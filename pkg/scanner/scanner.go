@@ -77,6 +77,7 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 		resetCancelChan(make(chan struct{}))
 
 		var unsupportedPaths []string
+		var added, modified, deleted int
 
 		c.Logger.Info("scanning media at " + config.MediaPath(c))
 		if err := queries.Notify(c, "Scan started at "+config.MediaPath(c)+".", "scanning"); err != nil {
@@ -170,7 +171,9 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 				err := deleteMediaItem(item.Path, true, item, c, cache)
 				if err != nil {
 					c.Logger.Error("error removing item", "error", err)
+					continue
 				}
+				deleted++
 
 				c.Logger.Info("removed item " + item.Path)
 				if err := queries.Notify(c, "Removed item: "+item.Path, "scanning"); err != nil {
@@ -189,6 +192,7 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 					if err != nil {
 						c.Logger.Error("error updating media item", "error", err)
 					} else {
+						modified++
 						if err := queries.Notify(c, "Updated media: "+item.Path, "scanning"); err != nil {
 							c.Logger.Error("Notify error", "err", err)
 						}
@@ -298,6 +302,7 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 								c.Logger.Error("error tracking scan error", "error", err)
 							}
 						} else {
+							added++
 							if err := queries.Notify(c, "Added image: "+relative_path, "scanning"); err != nil {
 								c.Logger.Error("Notify error", "err", err)
 							}
@@ -308,6 +313,7 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 						if err != nil {
 							c.Logger.Error("error adding video "+absolute_path, "error", err)
 						} else {
+							added++
 							if err := queries.Notify(c, "Added video: "+relative_path, "scanning"); err != nil {
 								c.Logger.Error("Notify error", "err", err)
 							}
@@ -363,7 +369,17 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 			errorsStatus = fmt.Sprintf("%d items with errors occurred during scan.", len(scanErrors))
 		}
 
-		status = fmt.Sprintf("Scan complete. %d media items scanned, %d thumbnails generated in %s. %s %s", total, metrics.snapshot().ThumbnailCount, time.Since(start).Truncate(time.Second).String(), unsupportedStatus, errorsStatus)
+		status = fmt.Sprintf(
+			"Scan complete. %d media items scanned, %d thumbnails generated in %s. Added %d, modified %d, deleted %d.",
+			total, metrics.snapshot().ThumbnailCount, time.Since(start).Truncate(time.Second),
+			added, modified, deleted,
+		)
+		if unsupportedStatus != "" {
+			status += " " + unsupportedStatus
+		}
+		if errorsStatus != "" {
+			status += " " + errorsStatus
+		}
 
 	}
 
