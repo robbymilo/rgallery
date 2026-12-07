@@ -107,10 +107,10 @@ func CreateThumbFromDisk(hash uint32, size int, c Conf) ([]byte, error) {
 
 // GetThumbFromResizeService requests a thumbnail from the resize service, serves the response, and then saves it to disk.
 func GetThumbFromResizeService(media Media, size int, c Conf) ([]byte, error) {
-	return getThumbFromResizeService(media, size, c, true)
+	return getThumbFromResizeService(media, size, c, true, nil)
 }
 
-func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte, error) {
+func getThumbFromResizeService(media Media, size int, c Conf, save bool, sourceProfile func() ([]byte, error)) ([]byte, error) {
 	var err error
 	var file []byte
 
@@ -173,7 +173,11 @@ func getThumbFromResizeService(media Media, size int, c Conf, save bool) ([]byte
 			var profile []byte
 			if media.Type == "image" {
 				var profileErr error
-				profile, profileErr = readSourceICCProfile(path)
+				if sourceProfile == nil {
+					profile, profileErr = readSourceICCProfile(path)
+				} else {
+					profile, profileErr = sourceProfile()
+				}
 				if profileErr == nil && len(profile) > 0 && !jpegHasICCProfile(file) {
 					file, err = addJPEGICCProfile(file, profile)
 					if err != nil {

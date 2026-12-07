@@ -475,7 +475,7 @@ func ThumbScan(c Conf) (string, error) {
 		}
 
 		var totalErrors int
-		workers := resize.ThumbnailWorkerCount()
+		workers := resize.ThumbnailWorkerCount(c)
 		jobs := make(chan missingThumb)
 		results := make(chan thumbResult, len(missingItems))
 		var wg sync.WaitGroup

@@ -1,6 +1,7 @@
 package resize
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -16,26 +17,43 @@ import (
 
 // RegenerateThumbnails regenerates every configured thumbnail size for media IDs.
 func RegenerateThumbnails(ids []uint32, c Conf) error {
-	for _, id := range ids {
-		media, err := queries.GetSingleMediaItem(id, c)
-		if err != nil {
-			return fmt.Errorf("getting media ID %d: %w", id, err)
+	c.PreGenerateThumb = true
+	slots := make(chan struct{}, ThumbnailWorkerCount(c))
+	errorsByID := make([]error, len(ids))
+	started := make(map[uint32]bool, len(ids))
+	var workers sync.WaitGroup
+	for i, id := range ids {
+		if started[id] {
+			continue
 		}
-		if media.Path == "" {
-			return fmt.Errorf("media ID %d was not found in the database", id)
-		}
-
-		regenConf := c
-		regenConf.PreGenerateThumb = true
-		count, err := HandleResize(true, media, regenConf)
-		if err != nil {
-			return fmt.Errorf("resizing media ID %d: %w", id, err)
-		}
-		if count == 0 {
-			return fmt.Errorf("media ID %d has no valid thumbnail sizes", id)
-		}
-		c.Logger.Info("regenerated thumbnails", "id", id, "path", media.Path)
+		started[id] = true
+		slots <- struct{}{}
+		workers.Go(func() {
+			defer func() { <-slots }()
+			errorsByID[i] = regenerateThumbnailsForID(id, c)
+		})
 	}
+	workers.Wait()
+	return errors.Join(errorsByID...)
+}
+
+func regenerateThumbnailsForID(id uint32, c Conf) error {
+	media, err := queries.GetSingleMediaItem(id, c)
+	if err != nil {
+		return fmt.Errorf("getting media ID %d: %w", id, err)
+	}
+	if media.Path == "" {
+		return fmt.Errorf("media ID %d was not found in the database", id)
+	}
+
+	count, err := HandleResize(true, media, c)
+	if err != nil {
+		return fmt.Errorf("resizing media ID %d: %w", id, err)
+	}
+	if count == 0 {
+		return fmt.Errorf("media ID %d has no valid thumbnail sizes", id)
+	}
+	c.Logger.Info("regenerated thumbnails", "id", id, "path", media.Path)
 	return nil
 }
 
@@ -56,21 +74,24 @@ func ThumbnailSizes(media Media) []int {
 	return result
 }
 
-// GenerateThumbs creates all requested thumbnails for one media item. Images
-// are decoded once and each output is resized from that decoded source. Video
-// frames are also decoded once, while the resize service keeps its existing
-// request-per-size behavior.
+// GenerateThumbs creates the requested widths for one media item in parallel.
+// Local resizing shares one decoded image or video frame across widths.
+// Remote image resizing sends one request per width to the resize service.
 func GenerateThumbs(path string, media Media, requested []int, c Conf) (int, error) {
 	if len(requested) == 0 {
 		return 0, nil
 	}
-	if c.ResizeService != "" {
-		for _, size := range requested {
-			if _, err := GenerateSingleThumb(path, media, size, c); err != nil {
-				return len(requested), err
+	if c.ResizeService != "" && media.Type == "image" {
+		sourceProfile := sync.OnceValues(func() ([]byte, error) {
+			return readSourceICCProfile(CreateOriginalFilePath(media.Path, c))
+		})
+		return generateWidths(requested, func(size int) error {
+			if _, err := sizes.ValidThumbSize(size, media.Width); err != nil {
+				return err
 			}
-		}
-		return len(requested), nil
+			_, err := saveRemoteImageThumb(path, media, size, c, sourceProfile)
+			return err
+		})
 	}
 
 	var img image.Image
@@ -91,12 +112,9 @@ func GenerateThumbs(path string, media Media, requested []int, c Conf) (int, err
 		return 0, err
 	}
 
-	for _, size := range requested {
-		if err := imageToThumb(img, media, size, c); err != nil {
-			return len(requested), err
-		}
-	}
-	return len(requested), nil
+	return generateWidths(requested, func(size int) error {
+		return imageToThumb(img, media, size, c)
+	})
 }
 
 // GenerateThumbsFromImage reuses the decoded, oriented image from metadata
@@ -108,26 +126,38 @@ func GenerateThumbsFromImage(img image.Image, media Media, requested []int, c Co
 	if c.ResizeService != "" {
 		return 0, fmt.Errorf("decoded image cannot be sent to resize service")
 	}
-	for _, size := range requested {
-		if err := imageToThumb(img, media, size, c); err != nil {
-			return len(requested), err
-		}
-	}
-	return len(requested), nil
+	return generateWidths(requested, func(size int) error {
+		return imageToThumb(img, media, size, c)
+	})
 }
 
-// ThumbnailWorkerCount bounds both CPU use and the number of large decoded
-// images retained concurrently. Four is an intentional memory ceiling for
-// large HEIC/JPEG sources, while still scaling down on small machines.
-func ThumbnailWorkerCount() int {
-	workers := runtime.GOMAXPROCS(0)
-	if workers < 1 {
-		workers = 1
+func generateWidths(requested []int, generate func(int) error) (int, error) {
+	var workers sync.WaitGroup
+	errorsByRequest := make([]error, len(requested))
+	started := make(map[int]bool, len(requested))
+	for i, size := range requested {
+		// A repeated width targets the same cache entry.
+		if started[size] {
+			continue
+		}
+		started[size] = true
+		workers.Go(func() {
+			if err := generate(size); err != nil {
+				errorsByRequest[i] = fmt.Errorf("thumbnail width %d: %w", size, err)
+			}
+		})
 	}
-	if workers > 4 {
-		workers = 4
+	workers.Wait()
+	return len(requested), errors.Join(errorsByRequest...)
+}
+
+// ThumbnailWorkerCount limits concurrent media items. Local workers each hold
+// a decoded source. Remote workers each send several requests to the resizer.
+func ThumbnailWorkerCount(c Conf) int {
+	if c.ResizeService != "" {
+		return 2
 	}
-	return workers
+	return min(runtime.GOMAXPROCS(0), 4)
 }
 
 // HandleResize coordinates the parallel (go routine) generation of all non-existing thumbnails.
@@ -148,21 +178,4 @@ func HandleResize(regenThumb bool, media Media, c Conf) (int, error) {
 	}
 
 	return 0, nil
-}
-
-// AddImageThumb creates a request to generate a single thumbnail from the original image.
-func AddImageThumb(media Media, size int, c Conf, wg *sync.WaitGroup, errChan chan<- error) {
-	defer wg.Done()
-
-	path := filepath.Join(config.MediaPath(c), media.Path)
-	_, err := GenerateSingleThumb(path, media, size, c)
-	if err != nil {
-		c.Logger.Error("error generating thumbnail",
-			"path", media.Path,
-			"size", size,
-			"error", err)
-		errChan <- err
-		return
-	}
-	errChan <- nil
 }
