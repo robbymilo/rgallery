@@ -30,7 +30,11 @@ func TestRegenerateThumbnailsProcessesMediaIDsInParallel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("closing test database: %v", err)
+		}
+	})
 	if _, err := db.Exec(`INSERT INTO media (hash, path, width, height, mediatype, date, modified, subject)
 		VALUES (1, 'photo.jpg', 200, 200, 'image', '2025-01-01T00:00:00.000Z', '2025-01-01T00:00:00.000Z', '[]'),
 		       (2, 'photo.jpg', 200, 200, 'image', '2025-01-01T00:00:00.000Z', '2025-01-01T00:00:00.000Z', '[]'),
