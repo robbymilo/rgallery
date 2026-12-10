@@ -1,5 +1,5 @@
 baseURL: https://rgallery.app
-languageCode: en-us
+locale: en-US
 title: rgallery
 disableKinds: ['taxonomy']
 
@@ -38,6 +38,8 @@ module:
 
 security:
   enableInlineShortcodes: true
+  exec:
+    allow: ['^(dart-)?sass$', '^go$', '^git$', '^node$', '^postcss$', '^tailwindcss$']
 
 markup:
   highlight:
