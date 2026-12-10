@@ -19,7 +19,7 @@ features:
     content: Scroll to any date in your library, all in a single view grouped by day. Filter or search by folder, tag, camera, lens, and more.
     element: expand
     video:
-      src: /media/rgallery-timeline.mp4
+      src: /media/rgallery-demo-1.mp4
       width: 1278
       height: 720
   - title: Search
