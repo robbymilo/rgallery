@@ -6,6 +6,6 @@ rgallery {
     namespace: 'rgallery',
   },
   namespace: k.core.v1.namespace.new($._config.namespace),
-  rgallery: rgallery.new(name='demo', image='robbymilo/rgallery:latest', dataPath='/mnt/rgallery/data', mediaPath='/mnt/rgallery/media', cachePath='/mnt/rgallery/cache') {
+  rgallery: rgallery.new(name='rgallery', image='robbymilo/rgallery:latest', dataPath='/mnt/rgallery/data', mediaPath='/mnt/rgallery/media', cachePath='/mnt/rgallery/cache') {
   },
 }

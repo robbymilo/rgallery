@@ -15,7 +15,7 @@ steps:
       - cd website && npm ci && npm run typecheck
 
   - name: build-website
-    image: ghcr.io/gohugoio/hugo:v0.157.0
+    image: ghcr.io/gohugoio/hugo:v0.172.0
     commands:
       - git config --global --add safe.directory $CI_WORKSPACE
       - cd website && hugo --gc --minify

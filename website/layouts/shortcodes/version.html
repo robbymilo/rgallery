@@ -1,4 +1,4 @@
-{{- with site.Data.version.tag -}}
+{{- with hugo.Data.version.tag -}}
   {{- . -}}
 {{- else -}}
   {{- printf "%s" "0.0.3" -}}

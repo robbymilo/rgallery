@@ -15,10 +15,6 @@ rgallery was originally meant for photographer's with highly organized photo col
 
 rgallery is designed with simplicity, privacy, and stability in mind. Visit [user-interface](/docs/get-started/user-interface/) for screenshots of the application.
 
-## Try rgallery
-
-{{< button href="https://demo.rgallery.app" text="Try the demo" >}} (User: **demo**, Password: **demo**)
-
 ## Install rgallery
 
 There are multiple ways to deploy rgallery.
