@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useRef, useEffect } from 'react';
 import { useImageGestures } from '../hooks/useImageGestures';
 import { MediaItem } from '../types';
 import { useViewerOverlay } from '../hooks/useViewerOverlay';
@@ -7,6 +7,8 @@ import Close from '../svg/close.svg?react';
 import Left from '../svg/left.svg?react';
 import Right from '../svg/right.svg?react';
 import Download from '../svg/download.svg?react';
+import VideoPoster from './VideoPoster';
+const VideoPlayer = lazy(() => import('./VideoPlayer'));
 
 interface ImageViewerProps {
   media: MediaItem;
@@ -38,6 +40,7 @@ const MediaSlide: React.FC<MediaSlideProps> = ({
   viewportRef,
 }) => {
   const [loading, setLoading] = useState<boolean>(true);
+  const [posterRatio, setPosterRatio] = useState(0);
 
   useEffect(() => {
     // Reset loading whenever the item changes
@@ -46,29 +49,6 @@ const MediaSlide: React.FC<MediaSlideProps> = ({
 
   const isVideo = item?.type === 'video';
   const isZoomed = isActive && zoomLevel > 1;
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    if (!isVideo || !item.hash) return;
-    if (typeof window === 'undefined') return;
-
-    const Hls = window.Hls || (typeof require !== 'undefined' ? require('hls.js') : null);
-    if (Hls && Hls.isSupported && Hls.isSupported() && videoRef.current) {
-      const hls = new Hls({
-        debug: false,
-        maxBufferLength: 3,
-      });
-      hls.loadSource(`/api/transcode/${item.hash}/index.m3u8`);
-      hls.attachMedia(videoRef.current);
-      hls.on(Hls.Events.MEDIA_ATTACHED, function () {});
-      return () => {
-        hls.destroy();
-      };
-    } else if (videoRef.current && videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
-      videoRef.current.src = `/transcode/${item.hash}/index.m3u8`;
-    }
-  }, [isVideo, item?.hash]);
-
   if (!item) return null;
 
   const style: React.CSSProperties = isZoomed
@@ -89,15 +69,27 @@ const MediaSlide: React.FC<MediaSlideProps> = ({
   return (
     <div ref={viewportRef} inert={!isActive} className="relative flex h-full w-full items-center justify-center">
       {isVideo ? (
-        <video
-          id={`video-${item.hash}`}
-          ref={videoRef}
-          className={className}
-          style={style}
-          controls
-          onLoadedData={() => setLoading(false)}
-          onError={() => setLoading(false)}
-        />
+        <>
+          <VideoPoster
+            src={`/api/img/${item.hash}/800`}
+            title={item.path}
+            aspectRatio={item.width / item.height}
+            onAspectRatio={setPosterRatio}
+          />
+          {isActive && (
+            <div className="absolute inset-0">
+              <Suspense fallback={null}>
+                <VideoPlayer
+                  hash={item.hash}
+                  active={isActive}
+                  poster={`/api/img/${item.hash}/800`}
+                  title={item.path}
+                  aspectRatio={posterRatio || item.width / item.height}
+                />
+              </Suspense>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <img
@@ -118,7 +110,7 @@ const MediaSlide: React.FC<MediaSlideProps> = ({
         </>
       )}
 
-      {loading && (
+      {loading && !isVideo && (
         <div
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
           aria-hidden={false}

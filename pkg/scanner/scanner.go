@@ -17,6 +17,7 @@ import (
 	"github.com/robbymilo/rgallery/pkg/geo"
 	"github.com/robbymilo/rgallery/pkg/queries"
 	"github.com/robbymilo/rgallery/pkg/resize"
+	"github.com/robbymilo/rgallery/pkg/transcode"
 	"github.com/robbymilo/rgallery/pkg/types"
 )
 
@@ -75,6 +76,8 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 
 		// create a cancel channel for this scan
 		resetCancelChan(make(chan struct{}))
+		videos := transcode.For(c)
+		videos.LogConfiguration()
 
 		var unsupportedPaths []string
 		var added, modified, deleted int
@@ -226,6 +229,9 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 						}
 					}
 
+				} else if item.Type == "video" {
+					// Refresh missing or outdated video files even when the source is unchanged.
+					pregenerateVideo(filepath.Join(config.MediaPath(c), item.Path), item.Hash, c)
 				}
 
 			}
@@ -353,6 +359,8 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 		if err != nil {
 			c.Logger.Error("error getting total media items", "error", err)
 		}
+
+		videos.Cleanup()
 
 		// Reset our global scan in progress flag
 		SetScanInProgress(false)

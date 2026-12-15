@@ -6,7 +6,19 @@ weight: 200
 
 # Scanning and importing media
 
-When rgallery is run for the first time, a default scan is started. During a default scan, the media directory is walked recursively, and media files are read and persisted. If `--pregenerate-thumbs` is enabled, thumbnails and video transcode files are generated during the scan, otherwise no thumbnail artifacts are generated and the scan reports zero generated thumbnails.
+On first startup, rgallery scans the media directory and its subdirectories. With `--pregenerate-thumbs` enabled, the scan also generates thumbnails, video previews, and seek thumbnails.
+
+## Video encoding
+
+Use `--transcode-mode` to choose when rgallery encodes full videos for streaming.
+
+- `ondemand` (default) starts encoding when someone requests playback.
+- `hybrid` prepares the default quality during a scan.
+- `pregenerate` prepares all qualities during a scan.
+
+During playback, rgallery prepares the requested segment first, then encodes ahead in the background. Scans and background renders use one FFmpeg process for consecutive missing segments. This reduces repeated reads and seeks on network shares. Each two-second segment becomes available as soon as it is complete.
+
+Seeking takes priority over background work. If rendering stops, rgallery reuses finished segments and fills the remaining gaps on the next playback or applicable scan.
 
 ## Supported extensions
 
