@@ -139,6 +139,14 @@ func TestPlaybackFinishesRenditionAfterRequestEnds(t *testing.T) {
 			if strings.Count(logs.String(), "video background render started") != 1 || strings.Count(logs.String(), "video background render complete") != 1 {
 				t.Fatalf("duplicate or incomplete background pass: %s", logs.String())
 			}
+			wantRuns := 1
+			if tc.start != 0 {
+				wantRuns++ // Resume to the end, then fill the earlier gap.
+			}
+			if strings.Count(logs.String(), "continuous video encode started") != wantRuns ||
+				strings.Count(logs.String(), "continuous=true") != 5 {
+				t.Fatalf("expected %d runs for five missing segments: %s", wantRuns, logs.String())
+			}
 			// Check that rendering follows the saved position, then fills earlier gaps.
 			last := -1
 			for offset := 1; offset < 6; offset++ {
@@ -150,6 +158,145 @@ func TestPlaybackFinishesRenditionAfterRequestEnds(t *testing.T) {
 				last = pos
 			}
 		})
+	}
+}
+
+// A waiting player must be able to consume the first published file even if
+// another SMB client is holding the lock for the next one.
+func TestContinuousPlaybackPublishesBeforeRunEnds(t *testing.T) {
+	m := testManager(t)
+	v, err := m.Open(t.Context(), fixture(t, true), 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := FindProfile(m.conf, "small")
+	dir := filepath.Join(v.Dir, p.ID)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	first := segmentPath(dir, 1)
+	second := segmentPath(dir, 2)
+	releaseFirst, err := fileLock(t.Context(), first+".lock", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseSecond, err := fileLock(t.Context(), second+".lock", true, false)
+	if err != nil {
+		releaseFirst()
+		t.Fatal(err)
+	}
+	defer releaseSecond()
+	f, err := m.PlaybackFile(t.Context(), v, p, 0)
+	if err != nil {
+		releaseFirst()
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	awaitBackground(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.jobs[first] != nil && m.jobs[first].started
+	})
+	viewer := make(chan error, 1)
+	go func() {
+		f, err := m.PlaybackFile(t.Context(), v, p, 1)
+		if err == nil {
+			err = f.Close()
+		}
+		viewer <- err
+	}()
+	awaitBackground(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.jobs[first].refs == 2
+	})
+	releaseFirst()
+	select {
+	case err := <-viewer:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("viewer waited for the rest of the rendition")
+	}
+	if !validOutput(first) || validOutput(second) || backgroundIdle(m) {
+		t.Fatal("continuous render did not respect segment locks")
+	}
+	// A seek beyond the blocked segment can still be served by another worker.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	f, err = m.PlaybackFile(ctx, v, p, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	m.Close()
+	if !validOutput(first) || !validOutput(segmentPath(dir, 4)) || validOutput(second) {
+		t.Fatal("interruption lost completed segments or published a blocked segment")
+	}
+	if _, err := os.Stat(filepath.Join(dir, renditionCompleteFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("interrupted run marked complete: %v", err)
+	}
+	staging, err := filepath.Glob(filepath.Join(dir, ".encoding-*"))
+	if err != nil || len(staging) != 0 {
+		t.Fatalf("staging files left behind: %v, %v", staging, err)
+	}
+}
+
+func TestContinuousPregenerationReusesGaps(t *testing.T) {
+	var logs strings.Builder
+	c := Conf{Cache: t.TempDir(), Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+		Transcode: types.TranscodeConfig{Encoder: "cpu", Mode: "hybrid", Profile: "small", CRF: -1}}
+	m := For(c)
+	t.Cleanup(m.Close)
+	source := fixture(t, false)
+	v, err := m.Open(t.Context(), source, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := FindProfile(c, "small")
+	dir := filepath.Join(v.Dir, p.ID)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cached := segmentPath(dir, 2)
+	if err := os.WriteFile(cached, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Pregenerate(t.Context(), source, 42, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, err := os.ReadFile(cached); err != nil || string(data) != "existing" {
+		t.Fatalf("cached segment overwritten: %q, %v", data, err)
+	}
+	if strings.Count(logs.String(), "continuous video encode started") != 2 || strings.Count(logs.String(), "continuous=true") != 5 {
+		t.Fatalf("expected one run per gap and no work on repeat scan: %s", logs.String())
+	}
+}
+
+// A hardware encoder can disappear after a successful startup probe.
+func TestContinuousHardwareFailureResumesOnCPU(t *testing.T) {
+	m := testManager(t)
+	v, err := m.Open(t.Context(), fixture(t, true), 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.encoder.once.Do(func() {
+		m.encoder.cap = Capability{Encoder: "h264_vaapi", Device: filepath.Join(t.TempDir(), "missing-device")}
+	})
+	p, _ := FindProfile(m.conf, "small")
+	if err := m.renderRemaining(t.Context(), v, p, -1); err != nil {
+		t.Fatal(err)
+	}
+	if m.Diagnostics().Encoder != "libx264" {
+		t.Fatal("expected CPU fallback")
+	}
+	for i := 0; i < 6; i++ {
+		if !validOutput(segmentPath(filepath.Join(v.Dir, p.ID), i)) {
+			t.Fatalf("missing segment %d after hardware failure", i)
+		}
 	}
 }
 

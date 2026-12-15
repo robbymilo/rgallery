@@ -109,7 +109,7 @@ func runFFmpeg(ctx context.Context, args []string) (string, error) {
 	return string(stderr.data), nil
 }
 
-// encodeArgs builds FFmpeg arguments for a segment or preview.
+// encodeArgs builds FFmpeg arguments for a segment, continuous run or preview.
 func encodeArgs(s Source, p Profile, start, duration float64, output, preset string, cr Capability, hardwareDecode bool, preview bool) []string {
 	seekStart, encodeDuration := start, duration
 	var audioPrerollSamples int64
@@ -173,12 +173,27 @@ func encodeArgs(s Source, p Profile, start, duration float64, output, preset str
 		initialBuffer = p.MaxRate * 1000 // 50%
 	}
 	a = append(a, "-maxrate", fmt.Sprintf("%dk", p.MaxRate), "-bufsize", fmt.Sprintf("%dk", p.MaxRate*2), "-rc_init_occupancy", strconv.Itoa(initialBuffer))
+	var videoFilters []string
 	if hardwareDecode {
 		// Set H.264 color metadata after GPU conversion. Using -colorspace here
 		// causes an unsupported software conversion in FFmpeg 7.
-		a = append(a, "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0")
+		videoFilters = append(videoFilters, "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0")
 	} else {
 		a = append(a, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709")
+	}
+	continuous := !preview && duration > SegmentDuration
+	if continuous {
+		a = append(a, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%g)", SegmentDuration))
+		if math.Mod(fps*SegmentDuration, 1) != 0 {
+			// At fractional frame rates the first frame after a cut can be
+			// late by one frame. Snap that frame to the exact boundary so AAC
+			// packets land in the same segment as for an independent seek.
+			a = append(a, "-enc_time_base:v", "1:90000", "-fps_mode:v", "passthrough")
+			videoFilters = append(videoFilters, fmt.Sprintf("setts=ts='if(gt(trunc(PTS/%[1]d),trunc(PREV_INPTS/%[1]d)),trunc(PTS/%[1]d)*%[1]d,PTS)'", int(SegmentDuration*90000)))
+		}
+	}
+	if len(videoFilters) > 0 {
+		a = append(a, "-bsf:v", strings.Join(videoFilters, ","))
 	}
 	if s.Audio && !preview {
 		a = append(a, "-c:a", "aac", "-b:a", fmt.Sprintf("%dk", p.AudioBitrate), "-ac", "2", "-ar", "48000",
@@ -191,10 +206,18 @@ func encodeArgs(s Source, p Profile, start, duration float64, output, preset str
 		// Keep segment timestamps continuous to avoid audio gaps and frozen frames.
 		// Use the same one-second offset with or without audio, on CPU and GPU.
 		// Do not shift each segment to its first packet.
-		a = append(a,
-			"-output_ts_offset", fmt.Sprintf("%.6f", start+1),
-			"-avoid_negative_ts", "disabled", "-mpegts_copyts", "1",
-			"-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", output)
+		a = append(a, "-output_ts_offset", fmt.Sprintf("%.6f", start+1),
+			"-avoid_negative_ts", "disabled", "-muxdelay", "0", "-muxpreload", "0")
+		// Each FFmpeg process restarts the MPEG-TS packet counters, even
+		// though presentation timestamps remain continuous across the join.
+		if continuous {
+			// The one-entry playlist on stdout announces each closed file.
+			a = append(a, "-f", "hls", "-hls_time", fmt.Sprint(SegmentDuration),
+				"-hls_segment_options", "mpegts_copyts=1:mpegts_flags=+initial_discontinuity", "-hls_list_size", "1",
+				"-hls_segment_filename", output, "pipe:1")
+		} else {
+			a = append(a, "-mpegts_copyts", "1", "-mpegts_flags", "+initial_discontinuity", "-f", "mpegts", output)
+		}
 	}
 	return a
 }

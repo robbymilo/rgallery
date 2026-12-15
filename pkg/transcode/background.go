@@ -3,6 +3,7 @@ package transcode
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -10,6 +11,12 @@ import (
 )
 
 const renditionCompleteFile = ".complete"
+
+// Protected by Manager.mu. Sequential requests leave the encoder running.
+type backgroundPass struct {
+	lastRequest int
+	seek        int
+}
 
 // PlaybackFile prepares a segment, then renders that quality in the background.
 // Manifest preparation and scan previews use File instead.
@@ -33,7 +40,11 @@ func (m *Manager) startBackground(v *Video, p Profile, start int) {
 	if m.backgroundCtx.Err() != nil {
 		return
 	}
-	if _, active := m.background[key]; active {
+	if pass := m.background[key]; pass != nil {
+		if start != pass.lastRequest && start != pass.lastRequest+1 {
+			pass.seek = start
+		}
+		pass.lastRequest = start
 		return
 	}
 	if _, err := os.Stat(filepath.Join(key, renditionCompleteFile)); err == nil {
@@ -44,7 +55,7 @@ func (m *Manager) startBackground(v *Video, p Profile, start int) {
 		m.conf.Logger.Warn("video background render could not start", "media", v.Hash, "profile", p.ID, "error", err)
 		return
 	}
-	m.background[key] = struct{}{}
+	m.background[key] = &backgroundPass{lastRequest: start, seek: -1}
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
@@ -67,11 +78,39 @@ func (m *Manager) startBackground(v *Video, p Profile, start int) {
 }
 
 // renderRemaining fills missing segments ahead of playback, then earlier gaps.
+// A scan starts at the beginning and must protect the cache independently.
 func (m *Manager) renderRemaining(ctx context.Context, v *Video, p Profile, start int) error {
+	if start < 0 {
+		unlock, err := fileLock(ctx, v.Dir+".lock", false, true)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	count := int(math.Ceil(v.Source.Duration / SegmentDuration))
-	// Render ahead first, then fill earlier gaps, one segment at a time.
+	dir := filepath.Join(v.Dir, p.ID)
 	for offset := 1; offset <= count; offset++ {
-		if err := m.backgroundFile(ctx, v, p, (start+offset)%count); err != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if start >= 0 {
+			m.mu.Lock()
+			if pass := m.background[dir]; pass != nil && pass.seek >= 0 {
+				// Resume ahead of the new playback position and wrap around
+				// once to fill any holes left by the interrupted run.
+				start, offset, pass.seek = pass.seek, 1, -1
+			}
+			m.mu.Unlock()
+		}
+		index := (start + offset) % count
+		if validOutput(segmentPath(dir, index)) {
+			continue
+		}
+		end := count
+		if index < start {
+			end = start
+		}
+		if err := m.backgroundFile(ctx, v, p, index, end); err != nil {
 			return err
 		}
 	}
@@ -80,15 +119,19 @@ func (m *Manager) renderRemaining(ctx context.Context, v *Video, p Profile, star
 	}
 	// An empty file marks completion and is evicted with the video.
 	// Interrupted renders keep completed segments for reuse.
-	f, err := os.OpenFile(filepath.Join(v.Dir, p.ID, renditionCompleteFile), os.O_CREATE|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(filepath.Join(dir, renditionCompleteFile), os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	return f.Close()
 }
 
-// backgroundFile queues one background segment and retries when the queue is full.
-func (m *Manager) backgroundFile(ctx context.Context, v *Video, p Profile, index int) error {
+func segmentPath(dir string, index int) string {
+	return filepath.Join(dir, fmt.Sprintf("%06d.ts", index))
+}
+
+// backgroundFile queues a run of missing segments and retries a full queue.
+func (m *Manager) backgroundFile(ctx context.Context, v *Video, p Profile, index, end int) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -99,7 +142,7 @@ func (m *Manager) backgroundFile(ctx context.Context, v *Video, p Profile, index
 			return ctx.Err()
 		case m.backgroundSlots <- struct{}{}:
 		}
-		f, err := m.File(ctx, v, p, index, 2)
+		f, err := m.file(ctx, v, p, index, 2, end)
 		if err == nil {
 			err = f.Close()
 		}

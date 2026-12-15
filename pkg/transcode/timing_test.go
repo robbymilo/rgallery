@@ -72,6 +72,44 @@ func TestSegmentPresentationClock(t *testing.T) {
 						assertAudioJoins(t, paths)
 					}
 				})
+				t.Run(id+"-continuous", func(t *testing.T) {
+					// Mix independent segments at both ends with a continuous
+					// run starting on a non-AAC-aligned boundary.
+					mixed, err := m.Open(t.Context(), path, 124)
+					if err != nil {
+						t.Fatal(err)
+					}
+					p, _ := FindProfile(c, id)
+					for _, i := range []int{0, 4} {
+						f, err := m.File(t.Context(), mixed, p, i, 0)
+						if err != nil {
+							t.Fatal(err)
+						}
+						_ = f.Close()
+					}
+					if err := m.backgroundFile(t.Context(), mixed, p, 1, 4); err != nil {
+						t.Fatal(err)
+					}
+					var paths []string
+					for i := 0; i < 5; i++ {
+						name := segmentPath(filepath.Join(mixed.Dir, id), i)
+						paths = append(paths, name)
+						packets := firstPacketTimes(t, name)
+						start := float64(i) * SegmentDuration
+						if pts, ok := packets[0]; !ok || math.Abs(pts-1-start) > 1.0/90000 {
+							t.Fatalf("bad video timestamp on segment %d: %v", i, packets)
+						}
+						if audio {
+							want := 1 + math.Ceil(start*48000/1024)*1024/48000
+							if pts, ok := packets[1]; !ok || math.Abs(pts-want) > 1.0/48000 {
+								t.Fatalf("bad audio timestamp on segment %d: %v, want %f", i, packets, want)
+							}
+						}
+					}
+					if audio {
+						assertAudioJoins(t, paths)
+					}
+				})
 			}
 			if c.Transcode.Encoder == "vaapi" && m.Diagnostics().Encoder != "h264_vaapi" {
 				t.Fatal("hardware timing checks fell back to CPU")
@@ -111,7 +149,7 @@ func assertAudioJoins(t *testing.T, paths []string) {
 		previous = pts
 	}
 	// Decode joined segments as a browser would, checking for silence or clicks.
-	out, err = exec.Command("ffmpeg", "-v", "error", "-i", input, "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-").Output()
+	out, err = exec.Command("ffmpeg", "-v", "error", "-xerror", "-i", input, "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

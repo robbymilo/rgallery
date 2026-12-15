@@ -19,16 +19,17 @@ var ErrBusy = errors.New("video queue is full")
 var managers sync.Map
 
 type job struct {
-	key      string
-	priority int
-	refs     int
-	started  bool
-	ctx      context.Context
-	cancel   context.CancelFunc
-	done     chan struct{}
-	run      func(context.Context) error
-	err      error
-	created  time.Time
+	key       string
+	priority  int
+	refs      int
+	started   bool
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
+	published chan struct{}
+	run       func(context.Context) error
+	err       error
+	created   time.Time
 }
 
 type JobStatus struct {
@@ -55,7 +56,7 @@ type Manager struct {
 	mu                sync.Mutex
 	jobs              map[string]*job
 	sources           map[string]Source
-	background        map[string]struct{}
+	background        map[string]*backgroundPass
 	backgroundCtx     context.Context
 	cancelBackground  context.CancelFunc
 	backgroundSlots   chan struct{}
@@ -90,7 +91,7 @@ func NewManager(c Conf) *Manager {
 	m := &Manager{
 		conf: c, root: filepath.Join(config.CachePath(c), "video", cacheVersion),
 		jobs: make(map[string]*job), sources: make(map[string]Source),
-		background: make(map[string]struct{}), backgroundCtx: backgroundCtx, cancelBackground: cancelBackground,
+		background: make(map[string]*backgroundPass), backgroundCtx: backgroundCtx, cancelBackground: cancelBackground,
 		backgroundSlots: make(chan struct{}, Settings(c).Workers),
 		wake:            make(chan struct{}, 16), stop: make(chan struct{}),
 	}
@@ -167,6 +168,14 @@ func (m *Manager) do(ctx context.Context, key string, priority int, run func(con
 	} else if priority < j.priority {
 		j.priority = priority
 	}
+	// Other callers joining a continuous encode only wait for the current segment.
+	var published chan struct{}
+	if ok {
+		if j.published == nil {
+			j.published = make(chan struct{})
+		}
+		published = j.published
+	}
 	j.refs++
 	m.mu.Unlock()
 	select {
@@ -186,8 +195,16 @@ func (m *Manager) do(ctx context.Context, key string, priority int, run func(con
 		return ctx.Err()
 	case <-m.stop:
 		return context.Canceled
+	case <-published:
+		return nil
 	case <-j.done:
-		return j.err
+		// Both channels may be closed if a later segment failed.
+		select {
+		case <-published:
+			return nil
+		default:
+			return j.err
+		}
 	}
 }
 
@@ -318,6 +335,11 @@ func (f *CachedFile) Close() error { err := f.File.Close(); f.release(); return 
 
 // File keeps the cache locked until the caller closes the file.
 func (m *Manager) File(ctx context.Context, v *Video, p Profile, index, priority int) (*CachedFile, error) {
+	return m.file(ctx, v, p, index, priority, index+1)
+}
+
+// Only background work may extend an encode beyond the requested segment.
+func (m *Manager) file(ctx context.Context, v *Video, p Profile, index, priority, end int) (*CachedFile, error) {
 	if index < 0 || float64(index)*SegmentDuration >= v.Source.Duration {
 		return nil, os.ErrNotExist
 	}
@@ -352,38 +374,10 @@ func (m *Manager) File(ctx context.Context, v *Video, p Profile, index, priority
 				return err
 			}
 			defer assetUnlock()
-			unlock, err := fileLock(ctx, path+".lock", true, true)
-			if err != nil {
-				return err
+			if end > index+1 {
+				return m.encodeRun(ctx, v, p, index, end)
 			}
-			defer unlock()
-			if validOutput(path) {
-				return nil
-			}
-			f, err := os.CreateTemp(filepath.Dir(path), ".encoding-*")
-			if err != nil {
-				return err
-			}
-			tmp := f.Name()
-			_ = f.Close()
-			defer func() { _ = os.Remove(tmp) }()
-			if err := m.encode(ctx, v, p, index, tmp); err != nil {
-				return err
-			}
-			version, err := SourceVersion(v.Source.Path)
-			if err != nil {
-				return err
-			}
-			if version != v.Source.Version {
-				return fmt.Errorf("source changed during encoding")
-			}
-			if !validOutput(tmp) {
-				return fmt.Errorf("encoder produced an empty segment")
-			}
-			if err := os.Rename(tmp, path); err != nil {
-				return err
-			}
-			return nil
+			return m.encodeFile(ctx, v, p, index, path)
 		})
 		if err != nil {
 			return nil, err
@@ -396,6 +390,43 @@ func (m *Manager) File(ctx context.Context, v *Video, p Profile, index, priority
 	v.touch()
 	ok = true
 	return &CachedFile{File: f, release: release}, nil
+}
+
+func (m *Manager) encodeFile(ctx context.Context, v *Video, p Profile, index int, path string) error {
+	unlock, err := fileLock(ctx, path+".lock", true, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if validOutput(path) {
+		return nil
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".encoding-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_ = f.Close()
+	defer func() { _ = os.Remove(tmp) }()
+	if err := m.encode(ctx, v, p, index, tmp); err != nil {
+		return err
+	}
+	return v.publish(tmp, path)
+}
+
+// publish must be called with the destination segment locked.
+func (v *Video) publish(tmp, path string) error {
+	version, err := SourceVersion(v.Source.Path)
+	if err != nil {
+		return err
+	}
+	if version != v.Source.Version {
+		return fmt.Errorf("source changed during encoding")
+	}
+	if !validOutput(tmp) {
+		return fmt.Errorf("encoder produced an empty segment")
+	}
+	return os.Rename(tmp, path)
 }
 
 // touch saves source details for cleanup.
@@ -487,6 +518,10 @@ func (m *Manager) cleanupVersion(path string) {
 		}
 	}
 	_ = filepath.WalkDir(path, func(file string, entry os.DirEntry, err error) error {
+		if err == nil && entry.IsDir() && strings.HasPrefix(entry.Name(), ".encoding-") {
+			_ = os.RemoveAll(file)
+			return filepath.SkipDir
+		}
 		if err == nil && !entry.IsDir() {
 			name := entry.Name()
 			if strings.HasPrefix(name, ".encoding-") || strings.HasPrefix(name, ".remux-") || strings.HasPrefix(name, ".source-") {
@@ -533,12 +568,8 @@ func Pregenerate(ctx context.Context, original string, hash uint32, c Conf) erro
 		profiles = []Profile{p}
 	}
 	for _, p := range profiles {
-		for i := 0; float64(i)*SegmentDuration < v.Source.Duration; i++ {
-			f, err := m.File(ctx, v, p, i, 2)
-			if err != nil {
-				return err
-			}
-			_ = f.Close()
+		if err := m.renderRemaining(ctx, v, p, -1); err != nil {
+			return err
 		}
 	}
 	return nil
