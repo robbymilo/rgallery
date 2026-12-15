@@ -57,7 +57,7 @@ func TestDimensionsAndProfileBudgets(t *testing.T) {
 			t.Fatalf("profile exceeds cap: %+v", p)
 		}
 	}
-	for _, cfg := range []types.TranscodeConfig{{Profile: "invalid"}, {Mode: "invalid"}, {Encoder: "invalid"}, {CRF: 60, Profile: "small"}, {Workers: 17}, {MaxRate: -1}, {CacheMB: 2}} {
+	for _, cfg := range []types.TranscodeConfig{{Profile: "invalid"}, {Mode: "invalid"}, {Encoder: "invalid"}, {CRF: 60, Profile: "small"}, {Workers: 17}, {MaxRate: -1}} {
 		if Validate(Conf{Transcode: cfg}) == nil {
 			t.Fatalf("accepted invalid configuration: %+v", cfg)
 		}
@@ -458,9 +458,9 @@ func TestEvictionProtectsActiveFiles(t *testing.T) {
 	}
 }
 
-// TestCacheRestartRecoveryAndBudget checks cache recovery and size limits.
-func TestCacheRestartRecoveryAndBudget(t *testing.T) {
-	c := Conf{Cache: t.TempDir(), Transcode: types.TranscodeConfig{Encoder: "cpu", CacheMB: 64}}
+// TestCacheRetention checks that old and large cache files survive cleanup.
+func TestCacheRetention(t *testing.T) {
+	c := Conf{Cache: t.TempDir(), Transcode: types.TranscodeConfig{Encoder: "cpu"}}
 	m := NewManager(c)
 	path := fixture(t, false)
 	v, err := m.Open(context.Background(), path, 1)
@@ -479,30 +479,30 @@ func TestCacheRestartRecoveryAndBudget(t *testing.T) {
 	if err := os.WriteFile(orphan, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// A sparse file exceeds the former 10 GiB budget without allocating that much disk.
+	if err := os.Truncate(output, 11<<30); err != nil {
+		t.Fatal(err)
+	}
 	m = NewManager(c)
 	defer m.Close()
-	m.Cleanup()
-	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) || !validOutput(output) {
-		t.Fatalf("restart cleanup lost completed output or retained partial output: %v", err)
-	}
-	v2, err := m.Open(context.Background(), path, 2)
-	if err != nil {
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	if err := os.Chtimes(v.Dir, old, old); err != nil {
 		t.Fatal(err)
 	}
-	active, err := m.File(context.Background(), v2, p, 0, 0)
-	if err != nil {
+	m.Cleanup()
+	if !validOutput(output) {
+		t.Fatal("cleanup removed unchanged cached output")
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restart cleanup retained partial output: %v", err)
+	}
+	changed := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, changed, changed); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = active.Close() }()
-	// Use sparse files to test cache sizes without a large video.
-	for _, path := range []string{output, active.Name()} {
-		if err := os.Truncate(path, 40*1024*1024); err != nil {
-			t.Fatal(err)
-		}
-	}
 	m.Cleanup()
-	if validOutput(output) || !validOutput(active.Name()) {
-		t.Fatal("budget eviction did not remove the inactive asset and preserve the active one")
+	if _, err := os.Stat(v.Dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleanup retained obsolete output for a changed source: %v", err)
 	}
 }
 

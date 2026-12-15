@@ -64,11 +64,3 @@ func ServeThumbnail(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "thumbnail", modTime, content)
 
 }
-
-func fileExists(path string) bool {
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-
-	return true
-}

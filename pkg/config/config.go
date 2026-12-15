@@ -107,6 +107,6 @@ func videoConf(flagContext func(string) *cli.Context) types.TranscodeConfig {
 		Encoder: flagContext("transcode-encoder").String("transcode-encoder"), Device: flagContext("transcode-device").String("transcode-device"),
 		CRF: flagContext("transcode-crf").Int("transcode-crf"), Preset: flagContext("transcode-preset").String("transcode-preset"),
 		MaxRate: flagContext("transcode-maxrate").Int("transcode-maxrate"), AudioBitrate: flagContext("transcode-audio-bitrate").Int("transcode-audio-bitrate"),
-		Workers: flagContext("transcode-workers").Int("transcode-workers"), CacheMB: flagContext("transcode-cache-mb").Int("transcode-cache-mb"),
+		Workers: flagContext("transcode-workers").Int("transcode-workers"),
 	}
 }

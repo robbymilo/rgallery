@@ -76,7 +76,8 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 
 		// create a cancel channel for this scan
 		resetCancelChan(make(chan struct{}))
-		transcode.For(c).LogConfiguration()
+		videos := transcode.For(c)
+		videos.LogConfiguration()
 
 		var unsupportedPaths []string
 		var added, modified, deleted int
@@ -358,6 +359,8 @@ func Scan(scanType string, c Conf, cache *cache.Cache) (string, error) {
 		if err != nil {
 			c.Logger.Error("error getting total media items", "error", err)
 		}
+
+		videos.Cleanup()
 
 		// Reset our global scan in progress flag
 		SetScanInProgress(false)

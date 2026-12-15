@@ -30,8 +30,8 @@ type Middleware func(http.HandlerFunc) http.HandlerFunc
 type UserCredentials = types.UserCredentials
 
 func validateVideoConfig(c Conf) error {
-	if c.Transcode.Workers < 1 || c.Transcode.CacheMB < 64 || c.TranscodeResolution < 2 {
-		return fmt.Errorf("transcode-workers must be at least 1, transcode-cache-mb at least 64, and transcode-resolution at least 2")
+	if c.Transcode.Workers < 1 || c.TranscodeResolution < 2 {
+		return fmt.Errorf("transcode-workers must be at least 1 and transcode-resolution at least 2")
 	}
 	return transcode.Validate(c)
 }
@@ -93,7 +93,6 @@ func cliFlags(global bool) []cli.Flag {
 		&cli.IntFlag{Name: "transcode-maxrate", Usage: "Video bitrate ceiling in kbps across all profiles. 0 uses each profile's ceiling.", EnvVars: envVar("RGALLERY_TRANSCODE_MAXRATE")},
 		&cli.IntFlag{Name: "transcode-audio-bitrate", Usage: "Audio bitrate in kbps (32–320). 0 uses each profile's default.", EnvVars: envVar("RGALLERY_TRANSCODE_AUDIO_BITRATE")},
 		&cli.IntFlag{Name: "transcode-workers", Value: 2, Usage: "Maximum concurrent video jobs (1–16).", EnvVars: envVar("RGALLERY_TRANSCODE_WORKERS")},
-		&cli.IntFlag{Name: "transcode-cache-mb", Value: 10240, Usage: "Video cache budget in MiB (minimum 64). Active output is protected during eviction.", EnvVars: envVar("RGALLERY_TRANSCODE_CACHE_MB")},
 		&cli.BoolFlag{
 			Name:  "pregenerate-thumbs",
 			Usage: "Generate image thumbnails, video posters, and short video previews during scan. Full playback encoding is controlled by transcode-mode.",
