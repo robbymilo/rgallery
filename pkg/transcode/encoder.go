@@ -22,6 +22,12 @@ type Capability struct {
 	Fallback    string `json:"fallback,omitempty"`
 }
 
+// FFmpeg needs software frames to autorotate before scaling or to tone-map HDR.
+// Both paths can still upload the resulting frames for VA-API encoding.
+func (c Capability) hardwareDecode(s Source) bool {
+	return c.Encoder == "h264_vaapi" && !s.HDR && !s.Rotated
+}
+
 type encoder struct {
 	once sync.Once
 	mu   sync.Mutex
@@ -231,8 +237,7 @@ func (m *Manager) encode(ctx context.Context, v *Video, p Profile, index int, ou
 		duration = min(4, v.Source.Duration)
 	}
 	cap := m.encoder.detect(m.conf)
-	// Tone-map HDR in software. Retry GPU failures with software decoding, then CPU encoding.
-	hwDecode := cap.Encoder == "h264_vaapi" && !v.Source.HDR
+	hwDecode := cap.hardwareDecode(v.Source)
 	w, h := Dimensions(v.Source.Width, v.Source.Height, p.LongEdge)
 	m.conf.Logger.Info("video encode started", "media", v.Hash, "profile", p.ID, "segment", index, "resolution", fmt.Sprintf("%dx%d", w, h), "fps", p.FrameRate(v.Source), "encoder", cap.Encoder, "device", cap.Device, "hardware_decode", hwDecode, "hdr_tonemap", v.Source.HDR, "max_video_kbps", p.MaxRate, "cpu_crf", p.CRF)
 	args := encodeArgs(v.Source, p, float64(index)*SegmentDuration, duration, out, Settings(m.conf).Preset, cap, hwDecode, preview)

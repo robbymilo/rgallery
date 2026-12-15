@@ -57,7 +57,7 @@ func (m *Manager) encodeRun(ctx context.Context, v *Video, p Profile, first, end
 	}
 	defer func() { _ = os.RemoveAll(staging) }()
 	cap := m.encoder.detect(m.conf)
-	hwDecode := cap.Encoder == "h264_vaapi" && !v.Source.HDR
+	hwDecode := cap.hardwareDecode(v.Source)
 	var stream *segmentStream
 	defer func() {
 		if stream != nil {

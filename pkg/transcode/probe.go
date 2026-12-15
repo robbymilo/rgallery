@@ -22,6 +22,7 @@ type Source struct {
 	FrameRate   float64 `json:"frameRate"`
 	Width       int     `json:"width"`
 	Height      int     `json:"height"`
+	Rotated     bool    `json:"-"`
 	Audio       bool    `json:"audio"`
 	HDR         bool    `json:"hdr"`
 	VideoCodec  string  `json:"videoCodec"`
@@ -130,9 +131,15 @@ func Probe(ctx context.Context, path string) (Source, error) {
 			s.Width = int(math.Round(float64(s.Width) * num / den))
 		}
 		for _, side := range stream.SideData {
-			if int(math.Round(math.Abs(side.Rotation)))%180 == 90 {
+			angle := int(math.Round(math.Abs(side.Rotation))) % 360
+			if angle == 0 {
+				continue
+			}
+			s.Rotated = true
+			if angle%180 == 90 {
 				s.Width, s.Height = s.Height, s.Width
 			}
+			break
 		}
 		s.HDR = stream.Transfer == "smpte2084" || stream.Transfer == "arib-std-b67"
 		// Prefer the video track's duration to avoid an audio-only tail.

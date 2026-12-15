@@ -160,9 +160,24 @@ func TestSourceAndSettingsInvalidateCache(t *testing.T) {
 	}
 }
 
+func TestPortraitHardwareDecode(t *testing.T) {
+	gpu := Capability{Encoder: "h264_vaapi", Device: "/dev/dri/renderD128"}
+	s := Source{Width: 180, Height: 320}
+	if !gpu.hardwareDecode(s) {
+		t.Fatal("native portrait video should keep hardware decoding")
+	}
+	s.Rotated = true
+	p, _ := FindProfile(Conf{}, "small")
+	args := strings.Join(encodeArgs(s, p, 0, SegmentDuration, "out.ts", "fast", gpu, gpu.hardwareDecode(s), false), " ")
+	if strings.Contains(args, "-hwaccel") || !strings.Contains(args, "scale=180:320") ||
+		!strings.Contains(args, "hwupload -c:v h264_vaapi") {
+		t.Fatalf("expected software autorotation and hardware encoding: %s", args)
+	}
+}
+
 // TestPortraitAndHDRInput checks portrait orientation and HDR conversion.
 func TestPortraitAndHDRInput(t *testing.T) {
-	for _, kind := range []string{"portrait", "hdr"} {
+	for _, kind := range []string{"90", "-90", "hdr"} {
 		t.Run(kind, func(t *testing.T) {
 			m := testManager(t)
 			if device := os.Getenv("RGALLERY_TEST_GPU"); device != "" {
@@ -171,8 +186,8 @@ func TestPortraitAndHDRInput(t *testing.T) {
 			}
 			path := filepath.Join(t.TempDir(), "input.mp4")
 			var args []string
-			if kind == "portrait" {
-				args = []string{"-hide_banner", "-loglevel", "error", "-display_rotation", "90", "-i", fixture(t, false), "-c", "copy", "-y", path}
+			if kind != "hdr" {
+				args = []string{"-hide_banner", "-loglevel", "error", "-display_rotation", kind, "-i", fixture(t, false), "-c", "copy", "-y", path}
 			} else {
 				args = []string{"-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-t", "2.2", "-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-x265-params", "log-level=error:pools=1:frame-threads=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-y", path}
 			}
@@ -197,8 +212,27 @@ func TestPortraitAndHDRInput(t *testing.T) {
 			if s.HDR || s.PixelFormat != "yuv420p" {
 				t.Fatalf("output is not compatible SDR: %+v", s)
 			}
-			if kind == "portrait" && (s.Width != 180 || s.Height != 320) {
-				t.Fatalf("rotation lost: %+v", s)
+			if kind != "hdr" {
+				if !v.Source.Rotated || v.Version == m.outputVersion(v.Source.Version) {
+					t.Fatal("rotated input would reuse the old cache")
+				}
+				if s.Width != 180 || s.Height != 320 || s.Rotated {
+					t.Fatalf("rotation lost: %+v", s)
+				}
+				// A sideways frame squeezed into portrait dimensions passes
+				// the size check. Compare the picture to the upright source.
+				if score := qualitySSIM(t, path, f.Name()); score < .90 {
+					t.Fatalf("incorrect segment orientation: SSIM %.4f", score)
+				}
+				high, _ := FindProfile(m.conf, "high")
+				if err := m.renderRemaining(t.Context(), v, high, -1); err != nil {
+					t.Fatal(err)
+				}
+				first := segmentPath(filepath.Join(v.Dir, high.ID), 0)
+				if score := qualitySSIM(t, path, first); score < .90 {
+					t.Fatalf("incorrect continuous encode orientation: SSIM %.4f", score)
+				}
+				checkPortraitPreview(t, m, v)
 			}
 			if kind == "hdr" && !v.Source.HDR {
 				t.Fatal("HDR input was not detected")
@@ -207,6 +241,47 @@ func TestPortraitAndHDRInput(t *testing.T) {
 				t.Fatal("hardware pipeline fell back to CPU")
 			}
 		})
+	}
+}
+
+func checkPortraitPreview(t *testing.T, m *Manager, v *Video) {
+	t.Helper()
+	p, _ := FindProfile(m.conf, "preview")
+	f, err := m.File(t.Context(), v, p, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	s, err := Probe(t.Context(), f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Width != 180 || s.Height != 320 || s.Rotated {
+		t.Fatalf("incorrect preview orientation: %+v", s)
+	}
+}
+
+func TestRotatedCacheCleanup(t *testing.T) {
+	m := testManager(t)
+	v, err := m.Open(t.Context(), fixture(t, false), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the original cache and its replacement for the same source.
+	v.touch()
+	replacement := *v
+	replacement.Version = rotatedVersion(v.Version)
+	replacement.Dir = filepath.Join(filepath.Dir(v.Dir), replacement.Version)
+	if err := os.Mkdir(replacement.Dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	replacement.touch()
+	m.Cleanup()
+	if _, err := os.Stat(v.Dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleanup retained obsolete output: %v", err)
+	}
+	if !validOutput(filepath.Join(replacement.Dir, "source.json")) {
+		t.Fatal("cleanup removed corrected output")
 	}
 }
 

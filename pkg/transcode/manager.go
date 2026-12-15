@@ -305,6 +305,9 @@ func (m *Manager) Open(ctx context.Context, path string, hash uint32) (*Video, e
 		}
 	}
 	outputVersion := m.outputVersion(source.Version)
+	if source.Rotated {
+		outputVersion = rotatedVersion(outputVersion)
+	}
 	dir := filepath.Join(m.root, fmt.Sprint(hash), outputVersion)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
@@ -323,6 +326,11 @@ func (m *Manager) outputVersion(sourceVersion string) string {
 		crfs = append(crfs, p.CRF)
 	}
 	return digest([]any{sourceVersion, profiles, crfs, s.Profile, s.CRF, s.Preset, s.Encoder, s.Device, cacheVersion, encoderVersion})
+}
+
+// Bypass previously stretched output without invalidating upright videos.
+func rotatedVersion(version string) string {
+	return digest([]string{version, "autorotate"})
 }
 
 type CachedFile struct {
@@ -488,17 +496,21 @@ func (m *Manager) Cleanup() {
 			continue
 		}
 		dir := filepath.Join(m.root, hash.Name())
-		versions, _ := os.ReadDir(dir)
-		for _, version := range versions {
-			if version.IsDir() {
-				m.cleanupVersion(filepath.Join(dir, version.Name()))
+		entries, _ := os.ReadDir(dir)
+		versions := make(map[string]bool)
+		for _, entry := range entries {
+			if entry.IsDir() {
+				versions[entry.Name()] = true
 			}
+		}
+		for version := range versions {
+			m.cleanupVersion(filepath.Join(dir, version), versions)
 		}
 	}
 }
 
 // Skip versions in use by readers or encoders, including other processes.
-func (m *Manager) cleanupVersion(path string) {
+func (m *Manager) cleanupVersion(path string, versions map[string]bool) {
 	unlock, err := fileLock(context.Background(), path+".lock", true, false)
 	if err != nil {
 		return
@@ -512,7 +524,13 @@ func (m *Manager) cleanupVersion(path string) {
 	b, err := os.ReadFile(filepath.Join(path, "source.json"))
 	if err == nil && json.Unmarshal(b, &source) == nil {
 		current, err := SourceVersion(source.Path)
-		if errors.Is(err, os.ErrNotExist) || (err == nil && (current != source.Version || m.outputVersion(source.Version) != filepath.Base(path))) {
+		// Once a rotated version exists, retire its old sibling without
+		// probing the original video again during every scan.
+		want := m.outputVersion(source.Version)
+		if rotated := rotatedVersion(want); versions[rotated] {
+			want = rotated
+		}
+		if errors.Is(err, os.ErrNotExist) || (err == nil && (current != source.Version || want != filepath.Base(path))) {
 			_ = os.RemoveAll(path)
 			return
 		}
