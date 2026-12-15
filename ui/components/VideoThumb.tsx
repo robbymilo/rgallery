@@ -60,8 +60,9 @@ const VideoThumb: React.FC<VideoThumbProps> = ({ hlsUrl, poster, alt }) => {
       {poster && (
         <img
           src={poster}
-          alt={alt}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500"
+          onLoad={(e) => (e.currentTarget.style.opacity = '1')}
           draggable={false}
         />
       )}
