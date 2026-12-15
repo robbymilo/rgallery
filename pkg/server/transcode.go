@@ -19,8 +19,8 @@ import (
 	"github.com/robbymilo/rgallery/pkg/transcode"
 )
 
-// videoError sends the HTTP response for a playback error.
-func videoError(w http.ResponseWriter, err error) {
+// videoError keeps internal failure details in the server logs.
+func videoError(w http.ResponseWriter, r *http.Request, stage string, err error) {
 	code, msg := http.StatusInternalServerError, "Unable to prepare this video. Please retry."
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -32,6 +32,12 @@ func videoError(w http.ResponseWriter, err error) {
 		code, msg = http.StatusGatewayTimeout, "Video preparation timed out. Please retry."
 	case errors.Is(err, context.Canceled):
 		return
+	}
+	if code >= 500 {
+		c := r.Context().Value(ConfigKey{}).(Conf)
+		c.Logger.Error("video request failed", "media", chi.URLParam(r, "hash"),
+			"file", chi.URLParam(r, "file"), "stage", stage, "status", code,
+			"profile", chi.URLParam(r, "profile"), "quality", r.URL.Query().Get("quality"), "error", err)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -47,8 +53,7 @@ func openVideo(r *http.Request, c Conf) (*transcode.Manager, *transcode.Video, e
 	}
 	media, err := queries.GetSingleMediaItem(uint32(hash), c)
 	if err != nil {
-		c.Logger.Warn("video lookup failed", "error", err)
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("lookup video: %w", err)
 	}
 	if media.Type != "video" {
 		return nil, nil, os.ErrNotExist
@@ -103,6 +108,9 @@ func prepareVideo(ctx context.Context, m *transcode.Manager, v *transcode.Video,
 			if err == nil {
 				err = f.Close()
 			}
+			if err != nil {
+				err = fmt.Errorf("profile %s segment %d: %w", p.ID, index, err)
+			}
 			errs <- err
 		}(p)
 	}
@@ -132,7 +140,7 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 	}
 	m, v, err := openVideo(r, c)
 	if err != nil {
-		videoError(w, err)
+		videoError(w, r, "open", err)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -181,7 +189,7 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 				c.Logger.Info("video playback requested", "media", v.Hash, "quality", quality, "available_profiles", allowed, "start_seconds", start)
 			}
 			if err := prepareVideo(r.Context(), m, v, profiles, start); err != nil {
-				videoError(w, err)
+				videoError(w, r, "prepare", err)
 				return
 			}
 			if file == "prepare" {
@@ -210,14 +218,14 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 			}
 			f, err := m.Remux(r.Context(), v)
 			if err != nil {
-				videoError(w, err)
+				videoError(w, r, "remux", err)
 				return
 			}
 			defer func() { _ = f.Close() }()
 			w.Header().Set("Content-Type", "video/mp4")
 			info, err := f.Stat()
 			if err != nil {
-				videoError(w, err)
+				videoError(w, r, "stat remux", err)
 				return
 			}
 			http.ServeContent(w, r, "video.mp4", info.ModTime(), f)
@@ -239,13 +247,13 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 		}
 		f, err := m.ThumbnailSheet(r.Context(), v, sheet, 1)
 		if err != nil {
-			videoError(w, err)
+			videoError(w, r, "thumbnail", err)
 			return
 		}
 		defer func() { _ = f.Close() }()
 		info, err := f.Stat()
 		if err != nil {
-			videoError(w, err)
+			videoError(w, r, "stat thumbnail", err)
 			return
 		}
 		w.Header().Set("Content-Type", "image/jpeg")
@@ -282,7 +290,7 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := m.PlaybackFile(r.Context(), v, p, index)
 	if err != nil {
-		videoError(w, err)
+		videoError(w, r, "playback", err)
 		return
 	}
 	defer func() { _ = f.Close() }()
@@ -295,7 +303,7 @@ func ServeTranscode(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := f.Stat()
 	if err != nil {
-		videoError(w, err)
+		videoError(w, r, "stat playback", err)
 		return
 	}
 	http.ServeContent(w, r, file, info.ModTime(), f)

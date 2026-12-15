@@ -34,10 +34,18 @@ export function resolutionLabel(width: number, height: number, edge: number): st
 export async function videoJSON<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
+    const body = await response.json().catch(() => null);
+    if (signal.aborted) throw signal.reason;
+    console.error('Video request failed', {
+      path: url.split('?')[0],
+      status: response.status,
+      contentType: response.headers.get('content-type'),
+    });
     throw new Error(
-      body.error ||
-        (response.status === 401 ? 'Sign in again to play this video.' : 'Unable to prepare this video. Please retry.')
+      body?.error ||
+        (response.status === 401
+          ? 'Sign in again to play this video.'
+          : `Unable to prepare this video (HTTP ${response.status}). Please retry.`)
     );
   }
   return response.json() as Promise<T>;

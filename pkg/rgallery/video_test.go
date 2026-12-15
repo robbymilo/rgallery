@@ -1,9 +1,11 @@
 package rgallery_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"image/jpeg"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,6 +70,43 @@ func TestVideoRoutesRequireAuthenticationAndDiagnosticsRequireAdmin(t *testing.T
 	require.Equal(t, http.StatusForbidden, f.request("GET", "/api/transcode/diagnostics", "", "", viewer).Code)
 	admin := f.login("admin", "admin")
 	require.Equal(t, http.StatusOK, f.request("GET", "/api/transcode/diagnostics", "", "", admin).Code)
+}
+
+func TestVideoPreparationLogsCacheFailures(t *testing.T) {
+	f, path := newVideoFixture(t)
+	user := f.login("admin", "admin")
+	var logs bytes.Buffer
+	f.c.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError}))
+	f.router = rgallery.SetupRouter(f.c, cache.New(-1, -1), "test", "test")
+	m := transcode.For(f.c)
+	t.Cleanup(m.Close)
+
+	check := func(endpoint, stage, cause string) {
+		t.Helper()
+		logs.Reset()
+		res := f.request("GET", "/api/transcode/1/"+endpoint+"?quality=saver&start=4", "", "", user)
+		require.Equal(t, http.StatusInternalServerError, res.Code)
+		require.JSONEq(t, `{"error":"Unable to prepare this video. Please retry."}`, res.Body.String())
+		var entry map[string]any
+		require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
+		require.Equal(t, "video request failed", entry["msg"])
+		require.Equal(t, "1", entry["media"])
+		require.Equal(t, endpoint, entry["file"])
+		require.Equal(t, stage, entry["stage"])
+		require.Equal(t, "saver", entry["quality"])
+		require.Equal(t, float64(500), entry["status"])
+		require.Contains(t, entry["error"], cause)
+	}
+
+	// Fail before a worker can log an encoding error.
+	require.NoError(t, os.WriteFile(f.c.Cache, nil, 0600))
+	check("info", "open", f.c.Cache)
+	require.NoError(t, os.Remove(f.c.Cache))
+	v, err := m.Open(t.Context(), path, 1)
+	require.NoError(t, err)
+	require.NoError(t, os.Mkdir(v.Dir+".lock", 0700))
+	check("prepare", "prepare", v.Dir+".lock")
+	require.Contains(t, logs.String(), "profile saver segment 2")
 }
 
 // TestVideoSeekThumbnailRoutes checks thumbnail responses, access, and invalidation.

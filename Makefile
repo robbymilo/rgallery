@@ -54,7 +54,7 @@ DEV_FLAGS=--location-dataset=Countries10  --transcode-resolution=1920 --transcod
 
 # local dev
 .PHONY: run
-run: assets
+run:
 	TZ=$(TZ) go run $(FLAGS) ./cmd/rgallery/main.go -dev $(DEV_FLAGS)
 
 resize:

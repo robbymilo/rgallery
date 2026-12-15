@@ -64,8 +64,17 @@ func Probe(ctx context.Context, path string) (Source, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path).Output()
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path)
+	var stderr tailWriter
+	cmd.Stderr = &stderr
+	b, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return Source{}, fmt.Errorf("probe video: %w", ctx.Err())
+		}
+		if detail := strings.TrimSpace(string(stderr.data)); detail != "" {
+			return Source{}, fmt.Errorf("probe video: %w: %s", err, detail)
+		}
 		return Source{}, fmt.Errorf("probe video: %w", err)
 	}
 	var data struct {

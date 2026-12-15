@@ -1,6 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { resumePosition, resolutionLabel, displayTime } from '../lib/video.ts';
+import { resumePosition, resolutionLabel, displayTime, videoJSON } from '../lib/video.ts';
+
+it('reports proxy errors without logging the response body or query string', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('upstream error', { status: 502 }));
+  const log = t.mock.method(console, 'error', () => {});
+  await assert.rejects(videoJSON('/api/transcode/1/prepare?quality=auto', new AbortController().signal), /HTTP 502/);
+  assert.deepEqual(log.mock.calls[0].arguments, [
+    'Video request failed',
+    { path: '/api/transcode/1/prepare', status: 502, contentType: 'text/plain;charset=UTF-8' },
+  ]);
+});
 
 describe('Video playback preferences', () => {
   it('ignores invalid, finished, and out-of-range resume positions', () => {

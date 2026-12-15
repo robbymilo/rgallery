@@ -27,7 +27,7 @@ func fileLock(ctx context.Context, path string, exclusive, wait bool) (func(), e
 		}
 		if !wait || (!errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN)) {
 			_ = f.Close()
-			return nil, err
+			return nil, &os.PathError{Op: "flock", Path: path, Err: err}
 		}
 		select {
 		case <-ctx.Done():
