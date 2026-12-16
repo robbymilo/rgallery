@@ -38,7 +38,6 @@ const MemoryCard: React.FC<{ memory: Memory }> = ({ memory }) => {
       >
         {displayItems.map((item, index) => {
           const srcset = item.srcset || undefined;
-          const hash = item.thumbnailUrl?.match(/\/(\d+)\/400$/)?.[1] ?? '';
           const isOverlay = index === displayItems.length - 1 && remainingCount > 0;
 
           let cellClass = 'relative overflow-hidden';
@@ -64,14 +63,17 @@ const MemoryCard: React.FC<{ memory: Memory }> = ({ memory }) => {
           const to = isOverlay ? `/?date=${memory.value}` : `/media/${item.hash}`;
           return (
             <Link key={`${item.hash}`} to={to} className={cellClass}>
-              <div className="dark:bg-charcoal-700 relative h-full w-full bg-gray-200">
+              <div
+                className="dark:bg-charcoal-700 relative h-full w-full bg-gray-200"
+                style={{ backgroundColor: item.color }}
+              >
                 <img
                   alt={item.path}
                   srcSet={srcset}
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700"
+                  className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500"
                   loading="lazy"
                   sizes="450px"
-                  style={{ backgroundColor: item.color }}
+                  onLoad={(e) => (e.currentTarget.style.opacity = '1')}
                 />
                 {isOverlay && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/60">
