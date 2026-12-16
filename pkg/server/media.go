@@ -38,12 +38,12 @@ func ServeMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, err := queries.GetPrevious(media.Date, hash, params, c)
+	previous, err := queries.GetPrevious(hash, params, c)
 	if err != nil {
 		c.Logger.Error("error getting previous media items", "error", err)
 	}
 	total_next := 6 - len(previous)
-	next, err := queries.GetNext(media.Date, hash, total_next, params, previous, c)
+	next, err := queries.GetNext(hash, total_next, params, c)
 	if err != nil {
 		c.Logger.Error("error getting next media items", "error", err)
 	}

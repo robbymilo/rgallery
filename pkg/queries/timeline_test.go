@@ -97,3 +97,29 @@ func TestTimelineCountsEachMediaOnceForSubjectFilter(t *testing.T) {
 	assert.Equal(t, uint32(1), result.Photos[0].Id)
 	assert.Equal(t, uint32(2), result.Photos[1].Id)
 }
+
+func TestNeighborsFollowTimelineWithTimestampCollisions(t *testing.T) {
+	c := mediaFixture(t)
+	for _, direction := range []string{"asc", "desc"} {
+		t.Run(direction, func(t *testing.T) {
+			params := types.FilterParams{OrderBy: "date", Direction: direction, PageSize: 3}
+			result, err := queries.GetTimeline(&params, c)
+			require.NoError(t, err)
+			require.Len(t, result.Photos, 3)
+			for i, photo := range result.Photos {
+				previous, err := queries.GetPrevious(photo.Id, params, c)
+				require.NoError(t, err)
+				next, err := queries.GetNext(photo.Id, 6, params, c)
+				require.NoError(t, err)
+				require.Len(t, previous, i)
+				require.Len(t, next, 2-i)
+				for j, item := range previous {
+					assert.Equal(t, result.Photos[j].Id, item.Hash)
+				}
+				for j, item := range next {
+					assert.Equal(t, result.Photos[i+1+j].Id, item.Hash)
+				}
+			}
+		})
+	}
+}

@@ -46,22 +46,13 @@
   },
   "previous": [
     {
-      "hash": 3143120676,
-      "color": "#D0D0D0",
+      "hash": 2466013923,
+      "color": "#4E6482",
       "type": "image",
-      "path": "2019/20190518-bogus-basin/20190518-shafer-butte-robbymilo-0007.jpg",
-      "width": 4100,
-      "height": 2738,
-      "srcset": "/api/img/3143120676/200 200w, /api/img/3143120676/400 400w, /api/img/3143120676/800 800w, /api/img/3143120676/1200 1200w, /api/img/3143120676/1800 1800w, /api/img/3143120676/2400 2400w, /api/img/3143120676/4000 4000w"
-    },
-    {
-      "hash": 3455659031,
-      "color": "#999EA2",
-      "type": "image",
-      "path": "2019/20190330-sawtooths/20190330-copper-mtn-robbymilo-1112.jpg",
-      "width": 3000,
-      "height": 2003,
-      "srcset": "/api/img/3455659031/200 200w, /api/img/3455659031/400 400w, /api/img/3455659031/800 800w, /api/img/3455659031/1200 1200w, /api/img/3455659031/1800 1800w, /api/img/3455659031/2400 2400w, /api/img/3455659031/3000 3000w"
+      "path": "2018/20180304-bogus/20180304-mores-mountain-ski-robbymilo-0230.jpg",
+      "width": 5000,
+      "height": 3338,
+      "srcset": "/api/img/2466013923/200 200w, /api/img/2466013923/400 400w, /api/img/2466013923/800 800w, /api/img/2466013923/1200 1200w, /api/img/2466013923/1800 1800w, /api/img/2466013923/2400 2400w, /api/img/2466013923/4000 4000w"
     },
     {
       "hash": 1129346697,
@@ -71,6 +62,15 @@
       "width": 5000,
       "height": 3338,
       "srcset": "/api/img/1129346697/200 200w, /api/img/1129346697/400 400w, /api/img/1129346697/800 800w, /api/img/1129346697/1200 1200w, /api/img/1129346697/1800 1800w, /api/img/1129346697/2400 2400w, /api/img/1129346697/4000 4000w"
+    },
+    {
+      "hash": 1337215668,
+      "color": "#72A5D6",
+      "type": "image",
+      "path": "2017/20170624-idaho/20170624-sawtooth-mountain-biking-robbymilo-0030 copy.jpg",
+      "width": 7374,
+      "height": 4924,
+      "srcset": "/api/img/1337215668/200 200w, /api/img/1337215668/400 400w, /api/img/1337215668/800 800w, /api/img/1337215668/1200 1200w, /api/img/1337215668/1800 1800w, /api/img/1337215668/2400 2400w, /api/img/1337215668/4000 4000w"
     }
   ],
   "next": [
