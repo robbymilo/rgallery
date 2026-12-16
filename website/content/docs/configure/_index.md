@@ -19,10 +19,10 @@ DESCRIPTION:
    The timeline for your photo and video library.
 
 COMMANDS:
-   resize-thumbnails  Regenerate thumbnails for one or more media IDs (hashes).
-   scan     Scan the media directory for new, modified, or delete media items.
-   users    Options for user tasks
-   help, h  Shows a list of commands or help for one command
+   regenerate-thumbnails  Regenerate thumbnails for one or more media IDs (hashes).
+   scan                   Scan the media directory for new, modified, or delete media items.
+   users                  Options for user tasks
+   help, h                Shows a list of commands or help for one command
 
 GLOBAL OPTIONS:
    --dev                         Load assets from directory instead of embedding, allowing you to edit assets without a recompile. Disables caching of HTML and JSON responses. (default: false)
