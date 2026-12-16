@@ -79,6 +79,15 @@
   ],
   "next": [
     {
+      "hash": 2466013923,
+      "color": "#4E6482",
+      "type": "image",
+      "path": "2018/20180304-bogus/20180304-mores-mountain-ski-robbymilo-0230.jpg",
+      "width": 5000,
+      "height": 3338,
+      "srcset": "/api/img/2466013923/200 200w, /api/img/2466013923/400 400w, /api/img/2466013923/800 800w, /api/img/2466013923/1200 1200w, /api/img/2466013923/1800 1800w, /api/img/2466013923/2400 2400w, /api/img/2466013923/4000 4000w"
+    },
+    {
       "hash": 1129346697,
       "color": "#4E6482",
       "type": "image",
@@ -88,22 +97,13 @@
       "srcset": "/api/img/1129346697/200 200w, /api/img/1129346697/400 400w, /api/img/1129346697/800 800w, /api/img/1129346697/1200 1200w, /api/img/1129346697/1800 1800w, /api/img/1129346697/2400 2400w, /api/img/1129346697/4000 4000w"
     },
     {
-      "hash": 651935749,
+      "hash": 1337215668,
       "color": "#72A5D6",
       "type": "image",
-      "path": "2017/20170624-idaho/20170624-sawtooth-mountain-biking-robbymilo-0030.jpg",
+      "path": "2017/20170624-idaho/20170624-sawtooth-mountain-biking-robbymilo-0030 copy.jpg",
       "width": 7374,
       "height": 4924,
-      "srcset": "/api/img/651935749/200 200w, /api/img/651935749/400 400w, /api/img/651935749/800 800w, /api/img/651935749/1200 1200w, /api/img/651935749/1800 1800w, /api/img/651935749/2400 2400w, /api/img/651935749/4000 4000w"
-    },
-    {
-      "hash": 3521895387,
-      "color": "#8FB4D5",
-      "type": "image",
-      "path": "misc/105-3.jpg",
-      "width": 6000,
-      "height": 4007,
-      "srcset": "/api/img/3521895387/200 200w, /api/img/3521895387/400 400w, /api/img/3521895387/800 800w, /api/img/3521895387/1200 1200w, /api/img/3521895387/1800 1800w, /api/img/3521895387/2400 2400w, /api/img/3521895387/4000 4000w"
+      "srcset": "/api/img/1337215668/200 200w, /api/img/1337215668/400 400w, /api/img/1337215668/800 800w, /api/img/1337215668/1200 1200w, /api/img/1337215668/1800 1800w, /api/img/1337215668/2400 2400w, /api/img/1337215668/4000 4000w"
     }
   ]
 }
