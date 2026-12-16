@@ -63,7 +63,11 @@ func neighbors(hash uint32, limit int, previous bool, params FilterParams, c Con
 	if err != nil {
 		return nil, fmt.Errorf("prepare media neighbors: %w", err)
 	}
-	defer stmt.Finalize()
+	defer func() {
+		if err := stmt.Finalize(); err != nil {
+			c.Logger.Error("media neighbors: finalize stmt error", "err", err)
+		}
+	}()
 	bindArgs(stmt, append(args, int64(hash), limit))
 	items := make([]PrevNext, 0)
 	for {
