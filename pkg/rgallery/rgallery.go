@@ -180,7 +180,7 @@ func SetupApp(Commit, Tag string) {
 		},
 		Commands: []*cli.Command{
 			{
-				Name:      "resize-thumbnails",
+				Name:      "regenerate-thumbnails",
 				Usage:     "Regenerate thumbnails for one or more media IDs (hashes).",
 				ArgsUsage: "ID [ID ...]",
 				Flags:     flags,

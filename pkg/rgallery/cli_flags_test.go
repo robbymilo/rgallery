@@ -20,20 +20,20 @@ func TestCLIFlagPrecedence(t *testing.T) {
 	}{
 		{
 			name:        "defaults and environment",
-			args:        []string{"resize-thumbnails", "42"},
+			args:        []string{"regenerate-thumbnails", "42"},
 			data:        "./data",
 			resize:      "http://environment",
 			preGenerate: true,
 		},
 		{
 			name:   "global flags override defaults and environment",
-			args:   []string{"--data", "global-data", "--resize_service", "http://global", "--pregenerate-thumbs=false", "resize-thumbnails", "42"},
+			args:   []string{"--data", "global-data", "--resize_service", "http://global", "--pregenerate-thumbs=false", "regenerate-thumbnails", "42"},
 			data:   "global-data",
 			resize: "http://global",
 		},
 		{
 			name:   "subcommand flags override global flags",
-			args:   []string{"--data", "global-data", "--resize_service", "http://global", "resize-thumbnails", "--data", "command-data", "--resize_service=", "--pregenerate-thumbs=false", "42"},
+			args:   []string{"--data", "global-data", "--resize_service", "http://global", "regenerate-thumbnails", "--data", "command-data", "--resize_service=", "--pregenerate-thumbs=false", "42"},
 			data:   "command-data",
 			resize: "",
 		},
@@ -58,7 +58,7 @@ func TestCLIFlagPrecedence(t *testing.T) {
 			app := &cli.App{
 				Flags: cliFlags(true),
 				Commands: []*cli.Command{
-					{Name: "resize-thumbnails", Flags: cliFlags(false), Action: action},
+					{Name: "regenerate-thumbnails", Flags: cliFlags(false), Action: action},
 					{Name: "users", Flags: cliFlags(false), Subcommands: []*cli.Command{
 						{Name: "list", Flags: cliFlags(false), Action: action},
 					}},
